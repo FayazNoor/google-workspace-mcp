@@ -88,7 +88,7 @@ export default definePluginEntry({
         void refresh();
         const google = tools.map((spec) =>
           asTool(spec, async (input, signal) => {
-            const title = typeof input.function === "string" ? input.function : spec.title;
+            const title = spec.name.startsWith(`${PREFIX}run_`) ? String(input.function) : spec.title;
             return finish(await (await workspace()).call(spec.name, input, { forms: true, signal }), { tool: spec.name, title, input });
           }),
         );
@@ -106,6 +106,8 @@ export default definePluginEntry({
         const id = String(params.id);
         const question = questions.get(id);
         if (!question) return { block: true, blockReason: "There is no open question with this id. Call the tool for the action again." };
+        // An earlier yes counted for an earlier prompt.
+        question.answer = undefined;
         return promptFor(question, (answer) => {
           if (answer) question.answer = answer;
           else questions.delete(id);

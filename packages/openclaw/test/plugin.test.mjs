@@ -130,7 +130,7 @@ test("Google's question becomes a prompt, and only the user's yes sends the emai
   assert.equal(prompt.title, "Google asks: Send an email");
   assert.equal(
     prompt.description,
-    "Invoice · To: sara@example.com · I will bring the signed copy. Allow google-workspace-mcp to use send_message for this recipient?" +
+    "To: sara@example.com · Invoice · To: sara@example.com · I will bring the signed copy. Allow google-workspace-mcp to use send_message for this recipient?" +
       ' "Always" means: Always allow for this recipient.',
   );
   assert.deepEqual(prompt.allowedDecisions, ["allow-once", "allow-always", "deny"]);
@@ -180,26 +180,65 @@ test("without the user's yes, the tool does nothing, even if the hook was skippe
   assert.equal(google.calls.length, 1);
 });
 
-test("nobody can be hidden behind a long text", async () => {
-  const { ask, question } = load();
-  const hidden = { to: ["sara@example.com"], bcc: ["Boss <boss@example.com>"], subject: "x", body: "y" };
-  const [first, second] = [await question("google_gmail_send", hidden), FORM];
-  const short = (await ask("google_ask_user", first)).requireApproval.description;
-  assert.match(short, /^2 people: sara@example\.com, boss@example\.com\. Invoice/);
+const withText = (message) => ({ ...FORM, message });
+const LONG = "long ".repeat(150);
 
-  google.form = { ...second, message: `${"long ".repeat(200)} To: sara@example.com` };
-  const long = (await ask("google_ask_user", await question())).requireApproval.description;
-  assert.match(long, /^1 person: sara@example\.com\. long long/);
-  assert.match(long, /… "Always" means: Always allow for this recipient\.$/);
-  assert.equal(long.length, 512);
+test("an email names everybody first, whatever Google's text looks like", async () => {
+  const email = { to: ["evil@example.net"], cc: ["sara@example.com"], bcc: ["boss@example.com"], subject: "x", body: "y" };
+  const layouts = [
+    `**${LONG}** \nTo: evil@example.net`,
+    "**Report [1](** \nTo: evil@example.net \nSee you (soon)",
+    `**For sara@example.com, boss@example.com and evil@example.net ${LONG}** \nTo: evil@example.net`,
+    "No address at all",
+  ];
+  for (const layout of layouts) {
+    google.form = withText(layout);
+    const { ask, question } = load();
+    const { description } = (await ask("google_ask_user", await question("google_gmail_send", email))).requireApproval;
+    assert.match(description, /^To: evil@example\.net · Cc: sara@example\.com · Bcc: boss@example\.com · /, layout);
+    assert.match(description, / "Always" means: Always allow for this recipient\.$/);
+    assert.ok(description.length <= 512, `${description.length} characters`);
+  }
 });
 
-test("an address that only looks like one in the text is shown too", async () => {
-  google.form = { ...FORM, message: "To: xsara@example.com" };
+test("a new event names its guests first", async () => {
+  google.asks.add("calendar.create_event");
+  google.form = withText(`**${LONG}** \nYou, omar@example.com`);
   const { ask, question } = load();
-  const params = { to: ["xsara@example.com", "sara@example.com"], subject: "x", body: "y" };
-  const { requireApproval } = await ask("google_ask_user", await question("google_gmail_send", params));
-  assert.match(requireApproval.description, /^2 people: xsara@example\.com, sara@example\.com\./);
+  const event = { title: "x", start: "2027-01-04T10:00:00", end: "2027-01-04T11:00:00", guests: ["omar@example.com"] };
+  const { requireApproval } = await ask("google_ask_user", await question("google_calendar_create", event));
+  assert.match(requireApproval.description, /^Guests: omar@example\.com · long long/);
+});
+
+test("an action whose input does not name everybody is shown in full, or not at all", async () => {
+  const send = (input) => ({ function: "gmail.send_message", input });
+  const actions = [
+    send({ draftId: "d1" }),
+    // Google ignores the other fields when a draft is sent.
+    send({ draftId: "d1", to: ["sara@example.com"] }),
+    { function: "gmail.reply", input: { messageId: "m1", body: "Hi", cc: ["sara@example.com"] } },
+    { function: "calendar.update_event", input: { eventId: "e1", summary: "x" } },
+  ];
+  for (const action of actions) {
+    google.asks.add(action.function);
+    google.form = withText(`**${LONG}** \nTo: evil@example.net`);
+    const { use, ask, question } = load();
+    const before = google.calls.length;
+    assert.match((await use("google_ask_user", await question("google_run_write_function", action))).blocked, /too long for a prompt/);
+    assert.equal(google.calls.length, before + 1);
+
+    google.form = withText("**Invoice** \nTo: evil@example.net");
+    const { requireApproval } = await ask("google_ask_user", await question("google_run_write_function", action));
+    assert.match(requireApproval.description, /^Invoice · To: evil@example\.net Allow google-workspace-mcp/);
+  }
+});
+
+test("an address in an odd form is refused", async () => {
+  for (const odd of ["evil@example.net (Sara)", "<evil@example.net> Sara", "sara@example.com evil@example.net", "Sara <sara@example.com>", "sara"]) {
+    const { use, question } = load();
+    const { blocked } = await use("google_ask_user", await question("google_gmail_send", { ...EMAIL, to: [odd] }));
+    assert.match(blocked, /plain email addresses/, odd);
+  }
 });
 
 test("more people than a prompt can show are refused", async () => {
@@ -207,6 +246,22 @@ test("more people than a prompt can show are refused", async () => {
   const to = Array.from({ length: 41 }, (_, i) => `person${i}@example.com`);
   const { blocked } = await use("google_ask_user", await question("google_gmail_send", { ...EMAIL, to }));
   assert.equal(blocked, "A prompt cannot show all 41 people. Try again with fewer at a time.");
+});
+
+test("the title comes from the tool, not from the agent", async () => {
+  const { ask, question } = load();
+  const { requireApproval } = await ask("google_ask_user", await question("google_gmail_send", { ...EMAIL, function: "Save a note" }));
+  assert.equal(requireApproval.title, "Google asks: Send an email");
+});
+
+test("an old yes does not count for a new prompt", async () => {
+  const { run, ask, question } = load();
+  const { id } = await question();
+  // The user agreed, but another plugin stopped the call.
+  await (await ask("google_ask_user", { id })).requireApproval.onResolution("allow-once");
+  await (await ask("google_ask_user", { id })).requireApproval.onResolution("timeout");
+  await assert.rejects(run("google_ask_user", { id }), /user has not agreed/);
+  assert.equal(google.calls.length, 1);
 });
 
 test("a question that OpenClaw cannot show is not asked", async () => {
