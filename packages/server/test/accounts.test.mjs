@@ -29,6 +29,8 @@ async function signedIn(...accounts) {
 
 test("only the user can read the sign-in file", async () => {
   const { dir } = await signedIn(account("work"));
+  // Windows has no such rights. There the folder of the user protects the file.
+  if (process.platform === "win32") return;
   assert.equal((await stat(join(dir, "accounts", "work.json"))).mode & 0o777, 0o600);
   assert.equal((await stat(join(dir, "accounts"))).mode & 0o777, 0o700);
 });
