@@ -5,7 +5,7 @@ description: Work with the user's Gmail, Google Calendar, Drive, Docs, Sheets, S
 
 # Google Workspace
 
-If the tools below are missing, set them up: read and follow https://raw.githubusercontent.com/FayazNoor/openclaw-google-workspace/main/docs/agent-setup.md
+If the tools below are missing, set them up: read and follow https://raw.githubusercontent.com/FayazNoor/google-workspace-mcp/main/docs/agent-setup.md
 
 ## Find the right tool
 

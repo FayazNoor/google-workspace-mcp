@@ -17,7 +17,7 @@ Without a clear answer, take reading only. More can be allowed later.
 Pick the line for the app that you run in:
 
 - **Claude Code:** `claude mcp add --scope user google -- npx -y @fayaznoor/google-workspace-mcp`
-- **OpenClaw:** do not use this page. Follow https://github.com/FayazNoor/openclaw-google-workspace/tree/main/packages/openclaw
+- **OpenClaw:** do not use this page. Follow https://github.com/FayazNoor/google-workspace-mcp/tree/main/packages/openclaw
 - **Any other app:** add an MCP server that runs as a local command (stdio). Name it `google`, with the command `npx` and the arguments `-y` and `@fayaznoor/google-workspace-mcp`. Look up in the documentation of your app where this belongs, and keep the other servers in the file as they are.
 
 ## 4. Let your user sign in
@@ -57,4 +57,4 @@ If a result comes back, the setup is done. Tell your user in two sentences what 
 | `Which account: ...?` | Ask your user, and put the name into `account` |
 | The tools do not appear | Restart the app. Then run `npx -y @fayaznoor/google-workspace-mcp accounts` to see if the program starts |
 
-Anything else: https://github.com/FayazNoor/openclaw-google-workspace/issues
+Anything else: https://github.com/FayazNoor/google-workspace-mcp/issues

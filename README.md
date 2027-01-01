@@ -33,7 +33,7 @@ Claude Code:
 claude mcp add --scope user google -- npx -y @fayaznoor/google-workspace-mcp
 ```
 
-OpenClaw: use the [plugin](https://github.com/FayazNoor/openclaw-google-workspace/tree/main/packages/openclaw). It shows Google's questions in your chat.
+OpenClaw: use the [plugin](https://github.com/FayazNoor/google-workspace-mcp/tree/main/packages/openclaw). It shows Google's questions in your chat.
 
 Any other app that speaks MCP needs the command `npx` with the arguments `-y @fayaznoor/google-workspace-mcp`. Many apps take it in this form:
 
@@ -51,7 +51,7 @@ Any other app that speaks MCP needs the command `npx` with the arguments `-y @fa
 
 Paste this into your agent. It does everything except the sign-in:
 
-> Set up Google Workspace for yourself. Read and follow https://raw.githubusercontent.com/FayazNoor/openclaw-google-workspace/main/docs/agent-setup.md
+> Set up Google Workspace for yourself. Read and follow https://raw.githubusercontent.com/FayazNoor/google-workspace-mcp/main/docs/agent-setup.md
 
 ## Tools
 
@@ -120,16 +120,16 @@ You may not need this program. If your app connects to Google's servers by itsel
 ## Development
 
 ```bash
-git clone https://github.com/FayazNoor/openclaw-google-workspace.git
-cd openclaw-google-workspace
+git clone https://github.com/FayazNoor/google-workspace-mcp.git
+cd google-workspace-mcp
 npm install
 npm test
 ```
 
-- [`packages/server`](https://github.com/FayazNoor/openclaw-google-workspace/tree/main/packages/server) is the program, [`packages/openclaw`](https://github.com/FayazNoor/openclaw-google-workspace/tree/main/packages/openclaw) the plugin on top of it.
-- The tests never contact Google. [`fake-google.mjs`](https://github.com/FayazNoor/openclaw-google-workspace/blob/main/packages/server/test/fake-google.mjs) plays its sign-in and its nine servers.
+- [`packages/server`](https://github.com/FayazNoor/google-workspace-mcp/tree/main/packages/server) is the program, [`packages/openclaw`](https://github.com/FayazNoor/google-workspace-mcp/tree/main/packages/openclaw) the plugin on top of it.
+- The tests never contact Google. [`fake-google.mjs`](https://github.com/FayazNoor/google-workspace-mcp/blob/main/packages/server/test/fake-google.mjs) plays its sign-in and its nine servers.
 - `npm run check-google -w packages/server` compares the tools with Google's public list, without a sign-in. GitHub runs it every week, because Google changes its functions now and then.
 
-Found a problem, or missing something? [Open an issue](https://github.com/FayazNoor/openclaw-google-workspace/issues). The token counts come from the tokenizer of Qwen 3.5, measured on 1 January 2027.
+Found a problem, or missing something? [Open an issue](https://github.com/FayazNoor/google-workspace-mcp/issues). The token counts come from the tokenizer of Qwen 3.5, measured on 1 January 2027.
 
-[MIT](https://github.com/FayazNoor/openclaw-google-workspace/blob/main/LICENSE). This project is not affiliated with Google.
+[MIT](https://github.com/FayazNoor/google-workspace-mcp/blob/main/LICENSE). This project is not affiliated with Google.

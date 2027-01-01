@@ -4,7 +4,7 @@
   "title": "Google Workspace",
   "description": "Gmail, Calendar, Drive, Docs, Sheets and more through Google's own servers, with a short tool list.",
   "repository": {
-    "url": "https://github.com/FayazNoor/openclaw-google-workspace",
+    "url": "https://github.com/FayazNoor/google-workspace-mcp",
     "source": "github",
     "subfolder": "packages/server"
   },

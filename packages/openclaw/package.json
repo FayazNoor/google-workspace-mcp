@@ -10,7 +10,7 @@
   "author": "Fayaz Noor",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/FayazNoor/openclaw-google-workspace.git",
+    "url": "git+https://github.com/FayazNoor/google-workspace-mcp.git",
     "directory": "packages/openclaw"
   },
   "keywords": [

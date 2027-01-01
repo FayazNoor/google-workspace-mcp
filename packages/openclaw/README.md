@@ -103,4 +103,4 @@ Your company has Google's [internal-use exception](https://developers.google.com
 - Google Forms, and creating or editing contacts, are not possible.
 - Google allows [5,000 requests a day](https://developers.google.com/workspace/guides/quota-usage-tiers) for each service without a billing account. Some functions count more than once.
 
-Questions and problems: [GitHub issues](https://github.com/FayazNoor/openclaw-google-workspace/issues). License: MIT.
+Questions and problems: [GitHub issues](https://github.com/FayazNoor/google-workspace-mcp/issues). License: MIT.
