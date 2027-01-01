@@ -1,0 +1,143 @@
+{
+  "id": "openclaw-google-workspace",
+  "name": "Google Workspace",
+  "description": "Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts through Google's own MCP servers. Google asks you before an email goes to somebody else.",
+  "version": "1.0.0",
+  "skills": ["./skills"],
+  "activation": { "onStartup": true },
+  "contracts": {
+    "tools": [
+      "google_ask_user",
+      "google_gmail_search",
+      "google_gmail_read",
+      "google_gmail_draft",
+      "google_gmail_send",
+      "google_calendar_events",
+      "google_calendar_find_time",
+      "google_calendar_create",
+      "google_calendar_update",
+      "google_drive_search",
+      "google_drive_read",
+      "google_drive_create",
+      "google_sheets_read",
+      "google_sheets_write",
+      "google_tasks_list",
+      "google_tasks_add",
+      "google_contacts_search",
+      "google_find_function",
+      "google_run_read_function",
+      "google_run_write_function",
+      "google_accounts"
+    ]
+  },
+  "toolMetadata": {
+    "google_ask_user": { "optional": true, "sideEffecting": true, "loading": "always" },
+    "google_gmail_search": { "optional": true, "replaySafe": true, "loading": "always" },
+    "google_gmail_read": { "optional": true, "replaySafe": true },
+    "google_gmail_draft": { "optional": true, "sideEffecting": true },
+    "google_gmail_send": { "optional": true, "sideEffecting": true },
+    "google_calendar_events": { "optional": true, "replaySafe": true, "loading": "always" },
+    "google_calendar_find_time": { "optional": true, "replaySafe": true },
+    "google_calendar_create": { "optional": true, "sideEffecting": true },
+    "google_calendar_update": { "optional": true, "sideEffecting": true },
+    "google_drive_search": { "optional": true, "replaySafe": true, "loading": "always" },
+    "google_drive_read": { "optional": true, "replaySafe": true },
+    "google_drive_create": { "optional": true, "sideEffecting": true },
+    "google_sheets_read": { "optional": true, "replaySafe": true },
+    "google_sheets_write": { "optional": true, "sideEffecting": true },
+    "google_tasks_list": { "optional": true, "replaySafe": true },
+    "google_tasks_add": { "optional": true, "sideEffecting": true },
+    "google_contacts_search": { "optional": true, "replaySafe": true },
+    "google_find_function": { "optional": true, "replaySafe": true },
+    "google_run_read_function": { "optional": true, "replaySafe": true },
+    "google_run_write_function": { "optional": true, "sideEffecting": true },
+    "google_accounts": { "optional": true, "replaySafe": true }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "services": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "gmail": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" },
+              "confirmSend": { "type": "boolean", "description": "No effect since 1.0" },
+              "maxSearchResults": { "type": "integer", "description": "No effect since 1.0" }
+            }
+          },
+          "calendar": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" },
+              "confirmWrites": { "type": "boolean", "description": "No effect since 1.0" },
+              "defaultCalendarId": { "type": "string", "description": "No effect since 1.0" },
+              "defaultTimeZone": { "type": "string", "description": "No effect since 1.0" },
+              "upcomingWindowDays": { "type": "integer", "description": "No effect since 1.0" }
+            }
+          },
+          "drive": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" },
+              "maxSearchResults": { "type": "integer", "description": "No effect since 1.0" }
+            }
+          },
+          "docs": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" }
+            }
+          },
+          "sheets": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" }
+            }
+          },
+          "slides": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" }
+            }
+          },
+          "chat": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" }
+            }
+          },
+          "tasks": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" }, "readOnly": { "type": "boolean" }
+            }
+          },
+          "contacts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean" },
+              "maxSearchResults": { "type": "integer", "description": "No effect since 1.0" }
+            }
+          }
+        }
+      },
+      "credentialsPath": { "type": "string", "description": "No effect since 1.0" },
+      "tokenPath": { "type": "string", "description": "No effect since 1.0" },
+      "oauthRedirectUri": { "type": "string", "description": "No effect since 1.0" },
+      "downloadsDir": { "type": "string", "description": "No effect since 1.0" }
+    }
+  }
+}

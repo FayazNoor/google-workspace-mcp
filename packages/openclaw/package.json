@@ -1,0 +1,58 @@
+{
+  "name": "@fayaznoor/openclaw-google-workspace",
+  "version": "1.0.0",
+  "description": "Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts for OpenClaw, through Google's own MCP servers. Google asks you before an email goes to somebody else.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "author": "Fayaz Noor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FayazNoor/google-workspace-mcp.git",
+    "directory": "packages/openclaw"
+  },
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "google-workspace",
+    "gmail",
+    "google-calendar",
+    "google-drive",
+    "google-sheets",
+    "mcp",
+    "ai-agents"
+  ],
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.4.1"
+    },
+    "build": {
+      "openclawVersion": "2026.12.26"
+    }
+  },
+  "files": [
+    "dist",
+    "skills",
+    "openclaw.plugin.json"
+  ],
+  "peerDependencies": {
+    "openclaw": "*"
+  },
+  "dependencies": {
+    "@fayaznoor/google-workspace-mcp": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "prepack": "rm -rf dist && npm run build"
+  }
+}
