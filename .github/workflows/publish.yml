@@ -106,3 +106,5 @@ jobs:
     with:
       dry_run: false
       package_artifact_name: plugin
+      # ClawHub cancels the token after the upload, so the job could not ask for the result. ClawHub publishes by itself after its security check.
+      wait_for_publication: false
