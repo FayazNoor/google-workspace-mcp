@@ -4,7 +4,7 @@ import { fromJsonSchema } from "@modelcontextprotocol/server";
 
 import { openGoogle } from "../dist/google.js";
 import { SERVICES } from "../dist/services.js";
-import { EVERYDAY } from "../dist/tools.js";
+import { EVERYDAY, LEFT_OUT } from "../dist/tools.js";
 import { TABLE } from "./everyday-calls.mjs";
 import { FUNCTIONS } from "./fake-google.mjs";
 
@@ -30,6 +30,10 @@ for (const [name, , id, args] of [...TABLE, ["gmail_send", null, "gmail.send_mes
   const { issues = [] } = await fromJsonSchema(tool.inputSchema)["~standard"].validate(args);
   problems.push(...issues.map(({ message }) => `${name}: ${message}`));
   if ((kindOf(tool) === "write") !== EVERYDAY.find((one) => one.name === name).writes) problems.push(`${name}: ${id} is now "${kindOf(tool)}"`);
+}
+
+for (const [id, input] of Object.entries(LEFT_OUT)) {
+  for (const key of Object.keys(input)) if (!now.get(id)?.inputSchema.properties?.[key]) problems.push(`${id} does not know "${key}"`);
 }
 
 // Worth knowing, but nothing breaks: find_function always uses the list of the day.

@@ -71,7 +71,7 @@ Everything is on by default, within the rights of your sign-in. You can turn off
 
 The services are `gmail`, `calendar`, `drive`, `docs`, `sheets`, `slides`, `chat`, `tasks` and `contacts`. Documents, tables and slides are also files in Drive, so turn off `drive` as well if an agent must not read them. Environment variables win over the file, for example `GOOGLE_WORKSPACE_DRIVE_READ_ONLY=true` or `GOOGLE_WORKSPACE_CONTACTS_ENABLED=false`.
 
-Several Google accounts work side by side: run the `login` command again with `--account work`.
+Several Google accounts work side by side: run the `login` command again with `--account work`. A prompt then begins with the account it is about, for example "Account: work (sara@company.com)".
 
 ## Coming from version 0.x
 
@@ -100,6 +100,7 @@ Your company has Google's [internal-use exception](https://developers.google.com
 ## Limits
 
 - Email attachments are listed by name, but cannot be opened. Google's server does not offer it.
+- An answer to an email reaches the other person as a new conversation. Google's server leaves out what would connect it with the first email.
 - Google Forms, and creating or editing contacts, are not possible.
 - Google allows [5,000 requests a day](https://developers.google.com/workspace/guides/quota-usage-tiers) for each service without a billing account. Some functions count more than once.
 

@@ -11,14 +11,10 @@ import { parseArgs } from "node:util";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
 import { type Account, COMMAND, DEFAULT_DIR, describeAccount, openAccounts, UserError } from "./accounts.js";
-import { rightsFor } from "./cli-options.js";
+import { keyPage, rightsFor } from "./cli-options.js";
 import { login, readKey } from "./login.js";
 import { createServer } from "./server.js";
 import { openWorkspace } from "./workspace.js";
-
-/** Google's page for a personal key: desktop app, marked for an AI agent. */
-const KEY_PAGE =
-  "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true";
 
 const HELP = `Google Workspace for AI agents
 
@@ -92,15 +88,17 @@ async function newestKeyFile(): Promise<string> {
 /** Leads the user to Google's page for a key of their own. */
 async function newKey(): Promise<Account["client"]> {
   needPerson();
+  const another = (await accounts.list()).length > 0;
+  const page = keyPage(another);
   console.log(`First you create a key of your own at Google. You do this once for each Google account.
-
+${another ? "Google asks you for the account first. Choose the one that you want to add.\n" : ""}
   1. Keep "Desktop app" and "Use this client for an AI-powered agent" selected.
   2. Agree to Google's policy and click Continue.
   3. Click "Download JSON".
 
 If Google says that you have reached your limit for projects, pick an existing one under "Select Project".
 `);
-  if (!(await openBrowser(KEY_PAGE))) console.log(`Open this page in a browser:\n${KEY_PAGE}\n`);
+  if (!(await openBrowser(page))) console.log(`Open this page in a browser:\n${page}\n`);
   const typed = await ask("Press Enter when the file is in your Downloads folder, or type where it is: ");
   const path = typed.trim().replace(/^(['"])(.*)\1$/, "$2").replace(/^~(?=\/)/, homedir()) || (await newestKeyFile());
   const client = await readKey(path);

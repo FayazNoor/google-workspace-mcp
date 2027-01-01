@@ -20,13 +20,14 @@ const EMAIL = { to: ["sara@example.com"], subject: "Invoice", body: "I will brin
 const choose = (approval_choice) => ({ action: "accept", content: { approval_choice } });
 
 /** A folder for the program, with one account or none, and the environment that leads to the stand-in. */
-async function prepare({ rights, google = {} }) {
+async function prepare({ rights, google = {}, second }) {
   const folder = await mkdtemp(join(tmpdir(), "gwm-"));
   const home = join(folder, "home");
   const callsFile = join(folder, "calls.json");
   if (rights) {
     const tokens = { access: "access-1", refresh: "refresh-1", expiresAt: Date.now() + 3_600_000 };
     await openAccounts(home).save({ name: "default", client: { id: "id", secret: "very-secret" }, tokens, ...rights });
+    if (second) await openAccounts(home).save({ client: { id: "id", secret: "very-secret" }, tokens, ...rights, ...second });
   }
   const env = {
     ...process.env,
@@ -38,8 +39,8 @@ async function prepare({ rights, google = {} }) {
 }
 
 /** An app that starts the real program, as Claude or Codex does. `answer` is what its user answers to a form. */
-async function openApp(t, { newest = true, answer, capabilities, rights = { read: ["gmail"], write: ["gmail"] }, google } = {}) {
-  const { home, env, calls } = await prepare({ rights, google });
+async function openApp(t, { newest = true, answer, capabilities, rights = { read: ["gmail"], write: ["gmail"] }, google, second } = {}) {
+  const { home, env, calls } = await prepare({ rights, google, second });
   const transport = new StdioClientTransport({ command: process.execPath, args: ARGS, env, stderr: "pipe" });
   let stderr = "";
   transport.stderr.on("data", (chunk) => (stderr += chunk));
@@ -78,6 +79,16 @@ for (const [kind, newest, protocol] of [["newest", true, "2026-07-28"], ["older"
     assert.deepEqual(calls.map(({ id, state }) => [id, state ?? null]), [["gmail.send_message", null], ["gmail.send_message", "opaque-state"]]);
     assert.deepEqual(calls[1].answer, choose("ALLOW_ONCE"));
     assert.deepEqual(calls[1].args, EMAIL);
+  });
+
+  test(`${kind} protocol: with two accounts, the one that sends stands above Google's question`, { timeout: 20_000 }, async (t) => {
+    const second = { name: "work", address: "sara@company.com" };
+    const { use, forms, close } = await openApp(t, { newest, answer: choose("ALLOW_ONCE"), second });
+    const result = await use("gmail_send", { ...EMAIL, account: "sara@company.com" });
+    assert.ok(!result.isError, textOf(result));
+    assert.equal(forms[0].message, `Account: work (sara@company.com)\n\n${FORM.message}`);
+    assert.deepEqual(forms[0].requestedSchema, FORM.requestedSchema);
+    assert.deepEqual((await close()).calls[1].answer, choose("ALLOW_ONCE"));
   });
 
   test(`${kind} protocol: "Don't allow" is a failed call, and the answer goes to Google unchanged`, { timeout: 20_000 }, async (t) => {

@@ -40,7 +40,7 @@ export default definePluginEntry({
     const finish = (outcome: Outcome, call: Omit<Question, "form" | "answer">) => {
       if (outcome.kind === "form") {
         const id = randomUUID().slice(0, 8);
-        questions.set(id, { ...call, form: outcome.form });
+        questions.set(id, { ...call, form: outcome.form, account: outcome.account });
         if (questions.size > MOST_QUESTIONS) questions.delete(questions.keys().next().value!);
         const text =
           `Not done yet: Google wants the user's approval first. Call ${ASK_USER} with the id "${id}" now, and the user gets the question. ` +

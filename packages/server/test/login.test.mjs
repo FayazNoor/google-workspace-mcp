@@ -48,13 +48,24 @@ test("Google's page gets the permissions, and asks for a lasting sign-in", async
   assert.deepEqual(rest, {
     client_id: "client-id",
     response_type: "code",
-    scope: scopesFor(["gmail", "calendar"], ["gmail"]).join(" "),
+    scope: ["openid", "https://www.googleapis.com/auth/userinfo.email", ...scopesFor(["gmail", "calendar"], ["gmail"])].join(" "),
     access_type: "offline",
     prompt: "consent",
     code_challenge_method: "S256",
   });
   assert.match(redirect_uri, /^http:\/\/127\.0\.0\.1:\d+$/);
   assert.ok(state.length >= 32 && code_challenge.length === 43);
+});
+
+test("for a second account Google asks which one, because the browser would take the first", async () => {
+  const { accounts, result } = await signIn(allow);
+  await result;
+  const again = await signIn(allow, { accounts });
+  await again.result;
+  assert.equal(again.seen.query.prompt, "consent");
+  const other = await signIn(allow, { accounts, account: "club" });
+  await other.result;
+  assert.equal(other.seen.query.prompt, "select_account consent");
 });
 
 test("after the user allows it, the account is saved and the browser says so", async () => {
@@ -73,6 +84,17 @@ test("after the user allows it, the account is saved and the browser says so", a
   assert.equal(createHash("sha256").update(code_verifier).digest("base64url"), seen.query.code_challenge);
   await new Promise((done) => setTimeout(done, 20));
   assert.match(await seen.answer.text(), /You are signed in\. You can close this tab\./);
+});
+
+test("the sign-in keeps the address, if Google names it", async () => {
+  const tokenWith = (who) => ["header", Buffer.from(JSON.stringify(who)).toString("base64url"), "signature"].join(".");
+  for (const [id_token, address] of [[tokenWith({ email: "sara@example.com" }), "sara@example.com"], [tokenWith({}), undefined], ["?", undefined]]) {
+    const google = fakeGoogle();
+    google.tokenAnswer = { status: 200, body: { access_token: "a", refresh_token: "r", expires_in: 3599, id_token } };
+    const { accounts, result } = await signIn(allow, { http: google.fetch });
+    assert.equal((await result).address, address);
+    assert.equal((await accounts.find("work")).address, address);
+  }
 });
 
 test("a call with a foreign state is refused, and the sign-in goes on", async () => {

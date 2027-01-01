@@ -17,6 +17,7 @@ test("a plain sign-in asks for reading only", () => {
       "drive.readonly",
       "tasks.readonly",
       "contacts.readonly",
+      "userinfo.profile",
     ].map(scope),
   );
 });

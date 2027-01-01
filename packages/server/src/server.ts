@@ -3,12 +3,23 @@
 import { CLIENT_CAPABILITIES_META_KEY, type ClientCapabilities, fromJsonSchema, inputRequired, type JsonSchemaType, McpServer } from "@modelcontextprotocol/server";
 
 import { VERSION } from "./accounts.js";
+import type { Form } from "./google.js";
 import type { Input } from "./tools.js";
 import { INSTRUCTIONS, type Workspace } from "./workspace.js";
 
 /** Older apps declare an empty object, and mean forms. */
 const showsForms = ({ elicitation }: ClientCapabilities = {}): boolean =>
   elicitation !== undefined && (elicitation.form !== undefined || elicitation.url === undefined);
+
+/** Puts the account above Google's question. */
+function named(form: Form, account: string): Form {
+  const inputRequests = Object.entries(form.inputRequests).map(([key, request]) =>
+    request.method === "elicitation/create"
+      ? [key, { ...request, params: { ...request.params, message: `Account: ${account}\n\n${request.params.message}` } }]
+      : [key, request],
+  );
+  return { ...form, inputRequests: Object.fromEntries(inputRequests) };
+}
 
 export async function createServer(workspace: Workspace): Promise<McpServer> {
   const server = new McpServer(
@@ -26,7 +37,8 @@ export async function createServer(workspace: Workspace): Promise<McpServer> {
         answer: { inputResponses: mcpReq.inputResponses, requestState: mcpReq.requestState() },
         signal: mcpReq.signal,
       });
-      return outcome.kind === "form" ? inputRequired(outcome.form) : outcome.result;
+      if (outcome.kind === "result") return outcome.result;
+      return inputRequired(outcome.account ? named(outcome.form, outcome.account) : outcome.form);
     });
   }
   return server;

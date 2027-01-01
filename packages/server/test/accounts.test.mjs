@@ -66,6 +66,27 @@ test("a change never guesses the account", async () => {
   await assert.rejects(store.choose("home", true), says('There is no account "home". Which account: default, club or work?'));
 });
 
+test("an account is shown with its address, and the address works like its name", async () => {
+  const known = (name, address) => ({ ...account(name), address });
+  // The sign-in "old" comes from a version that did not keep the address.
+  const { store } = await signedIn(known("default", "sara@example.com"), known("work", "sara@company.com"), account("old"));
+  const which = "Which account: default (sara@example.com), old or work (sara@company.com)?";
+  assert.deepEqual(await store.overview(), [
+    "default (sara@example.com): reads gmail; changes nothing",
+    "old: reads gmail; changes nothing",
+    "work (sara@company.com): reads gmail; changes nothing",
+  ]);
+  assert.equal((await store.choose("Sara@Company.com", true)).name, "work");
+  await assert.rejects(store.choose(undefined, true), says(which));
+  await assert.rejects(store.choose("tom@company.com", true), says(`There is no account "tom@company.com". ${which}`));
+});
+
+test("a renewal keeps the address", async () => {
+  const { store, read } = await signedIn({ ...account("work", 0), address: "sara@company.com" });
+  await store.accessToken("work");
+  assert.equal((await read("work")).address, "sara@company.com");
+});
+
 test("a sign-in that is still valid is used as it is", async () => {
   const { google, store } = await signedIn(account("work"));
   assert.equal(await store.accessToken("work"), "saved");
