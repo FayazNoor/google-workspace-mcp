@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
-import { type Account, COMMAND, DEFAULT_DIR, openAccounts, UserError } from "./accounts.js";
+import { type Account, COMMAND, DEFAULT_DIR, describeAccount, openAccounts, UserError } from "./accounts.js";
 import { rightsFor } from "./cli-options.js";
 import { login, readKey } from "./login.js";
 
@@ -91,9 +91,6 @@ If Google says that you have reached your limit for projects, pick an existing o
   return client;
 }
 
-const describe = ({ name, read, write }: Account): string =>
-  `${name}: reads ${read.join(", ")}; changes ${write.join(", ") || "nothing"}`;
-
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -115,7 +112,7 @@ async function main(): Promise<void> {
       const rights = rightsFor(values, before);
       const client = values.key ? await readKey(values.key) : (before?.client ?? (await newKey()));
       const account = await login({ account: name, client, ...rights, accounts, openBrowser, ask });
-      return console.log(`\nSigned in. ${describe(account)}`);
+      return console.log(`\nSigned in. ${describeAccount(account)}`);
     }
     case "logout": {
       const { name } = await accounts.choose(values.account, true);
@@ -129,7 +126,7 @@ async function main(): Promise<void> {
     case "accounts": {
       const all = await accounts.list();
       if (all.length === 0) throw new UserError(`Not signed in yet. Run: ${COMMAND} login`);
-      return console.log(all.map(describe).join("\n"));
+      return console.log(all.map(describeAccount).join("\n"));
     }
     default:
       throw new UserError(`Unknown command: ${positionals.join(" ")}. Run with --help to see the commands.`);

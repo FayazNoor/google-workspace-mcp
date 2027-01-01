@@ -90,6 +90,7 @@ test("signing in again keeps the rights and adds the new ones", () => {
   const before = saved("work", ["gmail", "calendar"], ["gmail"]);
   assert.deepEqual(rightsFor({}, before), { read: ["gmail", "calendar"], write: ["gmail"] });
   assert.deepEqual(rightsFor({ write: "calendar" }, before), { read: ["gmail", "calendar"], write: ["gmail", "calendar"] });
+  assert.deepEqual(rightsFor({ services: "chat" }, before), { read: ["gmail", "calendar", "chat"], write: ["gmail"] });
 });
 
 test("contacts can only be read", () => {

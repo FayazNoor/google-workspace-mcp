@@ -28,6 +28,9 @@ export const SERVICES: Record<Service, ServiceInfo> = {
   people: { host: "people.googleapis.com", read: ["contacts.readonly"], write: [] },
 };
 
+/** What a sign-in asks for by itself. Chat is left out, because personal accounts can hardly use it. */
+export const USUAL: Service[] = ["gmail", "calendar", "drive", "docs", "sheets", "slides", "tasks", "people"];
+
 /** Reading all of Drive includes reading these, so the sign-in page can stay shorter. */
 const READ_THROUGH_DRIVE: Service[] = ["docs", "sheets", "slides"];
 

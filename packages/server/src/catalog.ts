@@ -26,8 +26,10 @@ export interface Catalog {
   get(id: string): GoogleFunction | undefined;
   /** The function with this exact ID, or the five that fit the words best. */
   find(words: string): GoogleFunction[];
+  /** True if Google answered for this service, but without this function. */
+  gone(id: string): boolean;
   /** All names in one line, either of those that change something or of those that only read. */
-  names(writes: boolean): string;
+  names(writes: boolean, among?: Set<Service>): string;
 }
 
 type Saved = Partial<Record<Service, { at: number; tools: Omit<GoogleFunction, "id" | "service">[] }>>;
@@ -64,6 +66,7 @@ export async function loadCatalog(
 
   return {
     get: (id) => byId.get(id),
+    gone: (id) => !byId.has(id) && saved[id.split(".")[0] as Service] !== undefined,
 
     find(words) {
       const exact = byId.get(words.trim());
@@ -82,8 +85,9 @@ export async function loadCatalog(
         .map(({ one }) => one);
     },
 
-    names: (writes) =>
+    names: (writes, among = new Set(services)) =>
       services
+        .filter((service) => among.has(service))
         .map((service) => {
           const own = functions.filter((one) => one.service === service && one.writes === writes);
           return own.length > 0 ? `${service}: ${own.map((one) => one.name).join(", ")}` : "";

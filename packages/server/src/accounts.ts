@@ -28,6 +28,10 @@ export interface Account {
   tokens: { access: string; refresh: string; expiresAt: number };
 }
 
+/** One line for people and agents. It holds nothing secret. */
+export const describeAccount = ({ name, read, write }: Account): string =>
+  `${name}: reads ${read.join(", ")}; changes ${write.join(", ") || "nothing"}`;
+
 export interface Accounts {
   list(): Promise<Account[]>;
   /** Picks an account. With several accounts, a change needs its name. */

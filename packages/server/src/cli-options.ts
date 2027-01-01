@@ -1,10 +1,7 @@
 /** Which services a sign-in asks for. */
 
 import { type Account, UserError } from "./accounts.js";
-import { type Service, SERVICES } from "./services.js";
-
-/** Chat is left out, because personal accounts can hardly use it. */
-const USUAL: Service[] = ["gmail", "calendar", "drive", "docs", "sheets", "slides", "tasks", "people"];
+import { type Service, SERVICES, USUAL } from "./services.js";
 
 function parse(list: string): Service[] {
   const names = list.split(",").map((name) => name.trim()).filter(Boolean);
@@ -15,7 +12,7 @@ function parse(list: string): Service[] {
   return names as Service[];
 }
 
-/** Signing in again keeps what the account had, so `--write calendar` does not take away Gmail. */
+/** Signing in again adds to what the account had, so `--write calendar` does not take away Gmail. */
 export function rightsFor(
   options: { services?: string; write?: string },
   before: Account | undefined,
@@ -24,6 +21,6 @@ export function rightsFor(
   const readOnly = write.filter((service) => SERVICES[service].write.length === 0);
   if (readOnly.length > 0) throw new UserError(`${readOnly.join(", ")} can only be read.`);
 
-  const read = options.services === undefined ? (before?.read ?? USUAL) : parse(options.services);
+  const read = [...(before?.read ?? []), ...(options.services === undefined ? (before ? [] : USUAL) : parse(options.services))];
   return { read: [...new Set([...read, ...write])], write };
 }
