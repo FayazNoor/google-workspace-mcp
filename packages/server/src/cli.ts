@@ -80,6 +80,8 @@ async function newKey(): Promise<Account["client"]> {
   1. Keep "Desktop app" and "Use this client for an AI-powered agent" selected.
   2. Agree to Google's policy and click Continue.
   3. Click "Download JSON".
+
+If Google says that you have reached your limit for projects, pick an existing one under "Select Project".
 `);
   if (!(await openBrowser(KEY_PAGE))) console.log(`Open this page in a browser:\n${KEY_PAGE}\n`);
   const typed = await ask("Press Enter when the file is in your Downloads folder, or type where it is: ");
