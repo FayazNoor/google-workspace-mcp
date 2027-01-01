@@ -19,8 +19,8 @@ export class UserError extends Error {}
 
 export interface Account {
   name: string;
-  /** The user's own key from the Google Cloud console. */
-  client: { id: string; secret: string };
+  /** The user's own key from the Google Cloud console. Only a web key has a fixed address to come back to. */
+  client: { id: string; secret: string; redirect?: string };
   /** Services the account may read. */
   read: Service[];
   /** Services the account may change. */
