@@ -1,5 +1,7 @@
 # Google Workspace for AI agents
 
+[![Google Workspace MCP server on Glama](https://glama.ai/mcp/servers/FayazNoor/google-workspace-mcp/badges/score.svg)](https://glama.ai/mcp/servers/FayazNoor/google-workspace-mcp)
+
 Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts for Claude Code, OpenClaw and every other app that speaks MCP. It works through Google's own MCP servers, as [Google's terms for AI tools](https://workspace.google.com/terms/ai-tools/) require from 1 February 2027.
 
 One small program runs on your computer and gives your agent:
