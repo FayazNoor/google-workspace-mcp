@@ -1,6 +1,6 @@
 {
   "name": "@fayaznoor/openclaw-google-workspace",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "All-in-one Google Workspace plugin for OpenClaw with shared OAuth. Supports Gmail, Calendar, Drive, Contacts, Tasks, and Sheets as toggleable services.",
   "type": "module",
   "engines": {

@@ -1,6 +1,6 @@
 # Service Reference
 
-Complete reference for all 24 tools provided by the Google Workspace plugin.
+Complete reference for all 25 tools provided by the Google Workspace plugin.
 
 ---
 
@@ -100,6 +100,18 @@ List messages by label.
 |-----------|------|----------|---------|-------------|
 | `label` | string | Yes | — | Label name (INBOX, SENT, STARRED, etc.) |
 | `maxResults` | integer | No | 20 | Max results (1-100) |
+
+---
+
+### `google_gmail_get_attachment`
+
+Save an attachment (up to 25 MB) to `downloadsDir`, by default `~/Downloads`. An existing file is never replaced. A second `invoice.pdf` becomes `invoice (1).pdf`.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `messageId` | string | Yes | Gmail message ID |
+| `attachmentId` | string | Yes | Attachment ID, listed by `google_gmail_read` |
+| `filename` | string | Yes | Name to save as |
 
 ---
 

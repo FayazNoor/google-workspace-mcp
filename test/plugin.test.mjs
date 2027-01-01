@@ -1,13 +1,16 @@
 // Runs the compiled plugin against stand-ins for OpenClaw and Google. Nothing leaves this machine.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { getRequiredScopes } from "../dist/src/auth/google-auth.js";
 import { resolvePluginConfig } from "../dist/src/config/schema.js";
 import plugin from "../dist/src/index.js";
 import { createGmailClient } from "../dist/src/services/gmail/client.js";
+import { saveAttachment } from "../dist/src/services/gmail/tools.js";
 
 const readJson = (name) => JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), "utf8"));
 
@@ -101,6 +104,36 @@ test("confirmSend: false sends without a prompt, for agents that run unattended"
   assert.equal(load({ confirmSend: false }).hooks.before_tool_call, undefined);
   const { gmail } = readJson("openclaw.plugin.json").configSchema.properties.services.properties;
   assert.deepEqual(gmail.properties.confirmSend, { type: "boolean", default: true });
+});
+
+test("an attachment never replaces an existing file", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "attachments-"));
+  writeFileSync(join(dir, "invoice.pdf"), "mine");
+  const saved = await saveAttachment(dir, "invoice.pdf", Buffer.from("from the email"));
+  assert.equal(readFileSync(join(dir, "invoice.pdf"), "utf8"), "mine");
+  assert.equal(saved, join(dir, "invoice (1).pdf"));
+  assert.equal(readFileSync(saved, "utf8"), "from the email");
+});
+
+test("the name of an attachment cannot lead out of the downloads folder", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "attachments-"));
+  for (const name of ["../../evil.sh", "..\\..\\evil.sh", "/etc/evil.sh"]) await saveAttachment(dir, name, Buffer.from("x"));
+  assert.deepEqual(readdirSync(dir).sort(), ["evil (1).sh", "evil (2).sh", "evil.sh"]);
+});
+
+test("reading an email lists its attachments with their IDs", async () => {
+  const part = { filename: "invoice.pdf", mimeType: "application/pdf", body: { attachmentId: "att-1", size: 42 } };
+  const google = {
+    request: async () => ({
+      data: { id: "m1", payload: { headers: [], parts: [{ mimeType: "text/plain", body: {} }, { parts: [part] }] } },
+      headers: {},
+      status: 200,
+    }),
+  };
+  const { attachments } = await createGmailClient(google).getMessage("m1");
+  assert.deepEqual(attachments, [
+    { attachmentId: "att-1", filename: "invoice.pdf", mimeType: "application/pdf", sizeBytes: 42 },
+  ]);
 });
 
 test("the manifest declares exactly the tools the plugin registers", () => {
