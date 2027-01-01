@@ -19,7 +19,7 @@ async function setUp(t, names = ["default"]) {
   for (const name of names) {
     await accounts.save({
       name,
-      client: { id: "id", secret: "secret" },
+      client: { id: "123456-abc.apps.googleusercontent.com", secret: "secret" },
       read: ["gmail"],
       write: ["gmail"],
       tokens: { access: `saved-${name}`, refresh: "refresh-0", expiresAt: Date.now() + 3_600_000 },
@@ -96,11 +96,43 @@ test("a refused sign-in is renewed once and the call repeated", async (t) => {
 test("a sign-in that has ended says how to sign in again", async (t) => {
   const { google, call } = await setUp(t);
   const message = 'The sign-in for "default" has ended. Run: npx -y @fayaznoor/google-workspace-mcp login';
-  const ended = (error) => error instanceof UserError && error.message === message;
-  google.refusedTokens.add("saved-default").add("access-1");
-  await assert.rejects(call(SEARCH), ended);
+  google.refusedTokens.add("saved-default");
   google.tokenAnswer = { status: 400, body: { error: "invalid_grant" } };
-  await assert.rejects(call(SEARCH), ended);
+  await assert.rejects(call(SEARCH), (error) => error instanceof UserError && error.message === message);
+});
+
+test("a key without Google's setting for agents says so, because signing in again would not help", async (t) => {
+  const { google, call } = await setUp(t);
+  google.refusedTokens.add("saved-default").add("access-1");
+  await assert.rejects(call(SEARCH), (error) => {
+    assert.ok(error instanceof UserError);
+    assert.match(error.message, /"Use this client for an AI-powered agent"/);
+    assert.match(error.message, /https:\/\/console\.cloud\.google\.com\/auth\/clients\?project=123456 /);
+    return true;
+  });
+});
+
+test("a service that is switched off in the user's project says where to switch it on", async (t) => {
+  const { google, call } = await setUp(t);
+  const refused = async (fn) => {
+    const error = await call(fn).catch((error) => error);
+    assert.ok(error instanceof UserError);
+    const [, reason, names] = error.message.match(/^(.*?\.) If this .* https:\/\/console\.cloud\.google\.com\/flows\/enableapi\?apiid=(\S+)&project=123456 /);
+    return [reason, names];
+  };
+  // Google sends its whole list of functions in this case, and that helps nobody.
+  google.refusal = { result: { tools: [{ name: "search_threads" }] } };
+  assert.deepEqual(await refused(SEARCH), ["Google refuses gmail.", "gmailmcp.googleapis.com,gmail.googleapis.com"]);
+  // These do not follow the pattern of the others.
+  assert.deepEqual(await refused({ service: "calendar", name: "list_events" }), [
+    "Google refuses calendar.",
+    "calendarmcp.googleapis.com,calendar-json.googleapis.com",
+  ]);
+  assert.deepEqual(await refused({ service: "people", name: "search_contacts" }), ["Google refuses people.", "people.googleapis.com"]);
+  assert.deepEqual(await refused({ service: "tasks", name: "list_tasks" }), ["Google refuses tasks.", "tasksmcp.googleapis.com"]);
+
+  google.refusal = { error: { code: 403, message: "The caller does not have permission", status: "PERMISSION_DENIED" } };
+  assert.equal((await refused(SEARCH))[0], 'Google refuses gmail ("The caller does not have permission").');
 });
 
 test("each account uses its own sign-in", async (t) => {

@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { type CallToolResult, Client, type InputRequests, StreamableHTTPClientTransport, type Tool } from "@modelcontextprotocol/client";
 
 import { type Accounts, UserError, VERSION } from "./accounts.js";
-import { type Service, serviceUrl } from "./services.js";
+import { type Service, SERVICES, serviceUrl } from "./services.js";
 
 /** More than this does not help an agent, and it fills its memory. */
 const LONGEST_ANSWER = 80_000;
@@ -91,6 +91,34 @@ function tidy({ content, structuredContent, isError }: CallToolResult): CallTool
   return { content: short, ...(isError && { isError }) };
 }
 
+/** Most services need a second one of their own name. Tasks needs none. */
+const SECOND: Partial<Record<Service, string>> = { calendar: "calendar-json", tasks: "tasksmcp" };
+
+/**
+ * Google refuses the key itself, and signing in again would not help. Mostly this is a key that somebody made by hand.
+ * The usual reasons: https://developers.google.com/workspace/guides/configure-mcp-servers#troubleshooting
+ */
+async function refusal(service: Service, key: string, response: Response): Promise<UserError> {
+  // The ID of a key begins with the number of its project.
+  const project = key.split("-")[0];
+  const administrator = "If your company gave you the key, its administrator has to do this.";
+  if (response.status === 401) {
+    return new UserError(
+      'Google refuses this key. Usually "Use this client for an AI-powered agent" is not selected for it. ' +
+        `Select it here, and sign in again: https://console.cloud.google.com/auth/clients?project=${project} ${administrator}`,
+    );
+  }
+  // For a service that is switched off, Google can send its whole list of functions instead of a reason.
+  const { error } = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+  const names = new Set([SERVICES[service].host, `${SECOND[service] ?? service}.googleapis.com`]);
+  return new UserError(
+    `Google refuses ${service}${error?.message ? ` ("${error.message}")` : ""}. ` +
+      `If this happens with everything in ${service}, the service is switched off in the Google project of the key. ` +
+      "Switch it on here, and try again a few minutes later: " +
+      `https://console.cloud.google.com/flows/enableapi?apiid=${[...names].join(",")}&project=${project} ${administrator}`,
+  );
+}
+
 export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Google {
   const clients = new Map<string, Promise<Client>>();
 
@@ -114,7 +142,7 @@ export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Goog
     return known;
   };
 
-  const signedIn = (account: string): typeof fetch => {
+  const signedIn = (account: string, service: Service): typeof fetch => {
     return async (input, init) => {
       const send = async (renew: boolean): Promise<Response> => {
         const headers = new Headers(init?.headers);
@@ -123,11 +151,10 @@ export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Goog
         headers.set("accept-language", Intl.DateTimeFormat().resolvedOptions().locale);
         return http(input, { ...init, headers });
       };
-      const response = await send(false);
-      if (response.status !== 401) return response;
-      const again = await send(true);
-      if (again.status === 401) throw accounts.ended(account);
-      return again;
+      let response = await send(false);
+      if (response.status === 401) response = await send(true);
+      if (response.status !== 401 && response.status !== 403) return response;
+      throw await refusal(service, (await accounts.find(account))?.client.id ?? "", response);
     };
   };
 
@@ -135,7 +162,7 @@ export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Goog
     async call(fn, args, { account, forms, answer, signal }) {
       try {
         const url = serviceUrl(fn.service, forms);
-        const client = await connect(`${account} ${url}`, url, forms, signedIn(account));
+        const client = await connect(`${account} ${url}`, url, forms, signedIn(account, fn.service));
         const result = await client.callTool(
           { name: fn.name, arguments: args, ...answer },
           { allowInputRequired: true, signal, timeout: 120_000 },

@@ -38,6 +38,8 @@ export function fakeGoogle() {
     tokenAnswer: undefined,
     offline: false,
     refusedTokens: new Set(),
+    /** What comes with the code 403, for example if the service is switched off in the user's project. */
+    refusal: undefined,
     asks: new Set(["gmail.send_message"]),
     form: FORM,
     answers: {},
@@ -72,6 +74,7 @@ export function fakeGoogle() {
     if (method === "tools/call" && (!token || google.refusedTokens.has(token))) {
       return new Response("Unauthorized", { status: 401, headers: { "www-authenticate": 'Bearer error="invalid_token"' } });
     }
+    if (token && google.refusal) return Response.json(google.refusal, { status: 403 });
     const language = request.headers.get("accept-language");
     return createMcpHandler(() => serverFor(service, path, token, language)).fetch(request);
   }

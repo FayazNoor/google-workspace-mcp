@@ -38,6 +38,8 @@ Tell your user what to expect:
 
 If Google says that the limit for projects is reached, they pick an existing project under "Select Project".
 
+If their company does not let them create a project, its administrator can make the key: https://github.com/FayazNoor/google-workspace-mcp#a-key-from-your-company
+
 For another account, add `--account work` to the command, with any name. Google then asks which account it is, and the key has to be made in that account too.
 
 ## 5. Test it
@@ -57,6 +59,7 @@ If a result comes back, the setup is done. Tell your user in two sentences what 
 | `The sign-in for "..." has ended.` | Give your user the command from the message |
 | `Changes in ... are off` or `... is not connected` | Ask your user if they want to allow it, and give them the command from the message |
 | `Which account: ...?` | Ask your user, and put the name or the address into `account` |
+| `Google refuses ...` | Give your user the link from the message. If the key came from their company, its administrator needs it |
 | The tools do not appear | Restart the app. Then run `npx -y @fayaznoor/google-workspace-mcp accounts` to see if the program starts |
 
 Anything else: https://github.com/FayazNoor/google-workspace-mcp/issues

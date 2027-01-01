@@ -97,6 +97,8 @@ ${another ? "Google asks you for the account first. Choose the one that you want
   3. Click "Download JSON".
 
 If Google says that you have reached your limit for projects, pick an existing one under "Select Project".
+If your company does not let you create a project, its administrator can make the key:
+https://github.com/FayazNoor/google-workspace-mcp#a-key-from-your-company
 `);
   if (!(await openBrowser(page))) console.log(`Open this page in a browser:\n${page}\n`);
   const typed = await ask("Press Enter when the file is in your Downloads folder, or type where it is: ");
