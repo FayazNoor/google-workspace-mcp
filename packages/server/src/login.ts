@@ -38,6 +38,7 @@ export async function login(options: LoginOptions): Promise<Account> {
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(32).toString("base64url");
   const scopes = scopesFor(read, write);
+  const another = (await accounts.list()).some((one) => one.name !== name);
 
   const finish = async (answer: URLSearchParams, redirect: string): Promise<Account> => {
     const refusal = answer.get("error");
@@ -98,7 +99,7 @@ export async function login(options: LoginOptions): Promise<Account> {
       response_type: "code",
       scope: [...WHO, ...scopes].join(" "),
       access_type: "offline",
-      prompt: "consent",
+      prompt: another ? "select_account consent" : "consent",
       state,
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",

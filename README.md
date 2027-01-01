@@ -114,6 +114,7 @@ No browser on this computer, for example on a server? Then `login` prints a link
 These come from Google's servers:
 
 - Email attachments are listed by name, but cannot be opened.
+- An answer to an email reaches the other person as a new conversation. Google's server leaves out what would connect it with the first email.
 - Google Forms, and creating or editing contacts, are not possible.
 - Google allows [5,000 requests a day](https://developers.google.com/workspace/guides/quota-usage-tiers) for each service without a billing account. Some functions count more than once.
 

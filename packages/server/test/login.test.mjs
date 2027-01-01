@@ -57,6 +57,17 @@ test("Google's page gets the permissions, and asks for a lasting sign-in", async
   assert.ok(state.length >= 32 && code_challenge.length === 43);
 });
 
+test("for a second account Google asks which one, because the browser would take the first", async () => {
+  const { accounts, result } = await signIn(allow);
+  await result;
+  const again = await signIn(allow, { accounts });
+  await again.result;
+  assert.equal(again.seen.query.prompt, "consent");
+  const other = await signIn(allow, { accounts, account: "club" });
+  await other.result;
+  assert.equal(other.seen.query.prompt, "select_account consent");
+});
+
 test("after the user allows it, the account is saved and the browser says so", async () => {
   const { google, accounts, seen, result } = await signIn(allow);
   const account = await result;

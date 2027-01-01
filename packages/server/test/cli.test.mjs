@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { openAccounts } from "../dist/accounts.js";
-import { rightsFor } from "../dist/cli-options.js";
+import { keyPage, rightsFor } from "../dist/cli-options.js";
 
 const PROGRAM = fileURLToPath(new URL("../dist/cli.js", import.meta.url));
 const newFolder = () => mkdtemp(join(tmpdir(), "gwm-"));
@@ -104,6 +104,14 @@ test("login needs a person in a terminal, and tells an agent what to do", async 
   assert.equal(status, 1);
   assert.equal(stdout, "");
   assert.equal(stderr, "Signing in needs a person in a terminal. An agent asks its user to run: npx -y @fayaznoor/google-workspace-mcp login --write gmail,calendar");
+});
+
+test("the key for a second account is made in that account, so Google asks for it first", () => {
+  const first = new URL(keyPage(false));
+  assert.equal(first.origin + first.pathname, "https://console.cloud.google.com/auth/overview/personal");
+  const second = new URL(keyPage(true));
+  assert.equal(second.origin + second.pathname, "https://accounts.google.com/AccountChooser");
+  assert.equal(second.searchParams.get("continue"), first.href);
 });
 
 test("login checks the account name before anything else", async () => {

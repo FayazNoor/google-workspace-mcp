@@ -36,6 +36,13 @@ async function setUp(t, accounts = { default: CHANGES }, options = {}) {
   return { dir, google, store, workspace, call, names };
 }
 
+/** As if this computer stood somewhere else. */
+function clock(t, zone) {
+  const before = process.env.TZ;
+  process.env.TZ = zone;
+  t.after(() => (before === undefined ? delete process.env.TZ : (process.env.TZ = before)));
+}
+
 const READING = ["gmail_search", "gmail_read", "calendar_events", "calendar_find_time", "drive_search", "drive_read", "sheets_read", "tasks_list", "contacts_search"];
 const CHANGING = ["gmail_draft", "gmail_send", "calendar_create", "calendar_update", "drive_create", "sheets_write", "tasks_add"];
 
@@ -187,6 +194,64 @@ test("accounts shows names and rights, and nothing secret", async (t) => {
   const answer = text(await call("accounts"));
   assert.match(answer, /^default: reads gmail, .*; changes nothing\nwork: reads gmail, .*; changes gmail$/);
   assert.doesNotMatch(answer, /token|secret|refresh/);
+});
+
+const MEETING = { title: "x", start: "2027-01-04T10:00:00", end: "2027-01-04T11:00:00" };
+const countsIn = (timeZone) => ({ content: [{ type: "text", text: JSON.stringify({ timeZone }) }] });
+const zones = (google) => google.calls.map(({ id, args }) => [id.split(".")[1], args.timeZone ?? null]);
+
+test("a calendar that was never opened counts in UTC, so the clock of this computer is used", async (t) => {
+  clock(t, "Asia/Karachi");
+  const { google, call } = await setUp(t);
+  google.answers["calendar.list_events"] = countsIn("UTC");
+  await call("calendar_create", MEETING);
+  await call("calendar_events");
+  await call("calendar_find_time", { with: ["a@x.com"], from: MEETING.start, to: MEETING.end });
+  await call("calendar_update", { event_id: "e1", start: MEETING.start });
+  // Without a time there is nothing to read in a zone, and the event must not move.
+  await call("calendar_update", { event_id: "e1", title: "New" });
+  await call("calendar_create", { ...MEETING, time_zone: "Europe/Berlin" });
+  assert.deepEqual(zones(google), [
+    ["list_events", null], // Asks once in which zone the calendar counts.
+    ["create_event", "Asia/Karachi"],
+    ["list_events", "Asia/Karachi"],
+    ["suggest_time", "Asia/Karachi"],
+    ["update_event", "Asia/Karachi"],
+    ["update_event", null],
+    ["create_event", "Europe/Berlin"],
+  ]);
+});
+
+test("a calendar with a zone of its own keeps it, because this program can run far away from the user", async (t) => {
+  clock(t, "Asia/Karachi");
+  const { google, call } = await setUp(t);
+  google.answers["calendar.list_events"] = { ...countsIn("UTC"), isError: true };
+  await call("calendar_create", MEETING);
+  google.answers["calendar.list_events"] = countsIn("Europe/Berlin");
+  await call("calendar_create", MEETING);
+  await call("calendar_create", MEETING);
+  // The first answer was an error, so it asks again. The second one is remembered.
+  assert.deepEqual(zones(google), ["list_events", "create_event", "list_events", "create_event", "create_event"].map((name) => [name, null]));
+});
+
+test("a computer that counts in UTC itself knows no better", async (t) => {
+  clock(t, "UTC");
+  const { google, call } = await setUp(t);
+  await call("calendar_create", MEETING);
+  assert.deepEqual(zones(google), [["create_event", null]]);
+});
+
+test("a presentation comes without its layouts, unless the agent asks for them", async (t) => {
+  const { google, call } = await setUp(t);
+  const show = (input) => call("run_read_function", { function: "slides.read_presentation", input });
+  await show({ presentationId: "p1" });
+  await show({ presentationId: "p1", fields: "layouts" });
+  assert.deepEqual(google.calls.map(({ args }) => args), [
+    { presentationId: "p1", fields: "presentationId,title,pageSize,locale,slides" },
+    { presentationId: "p1", fields: "layouts" },
+  ]);
+  const help = text(await call("find_function", { query: "slides.read_presentation" }));
+  assert.match(help, /\nUsed if left out: \{"fields":"presentationId,title,pageSize,locale,slides"\}$/);
 });
 
 test("a function that Google has removed takes its tool with it", async (t) => {

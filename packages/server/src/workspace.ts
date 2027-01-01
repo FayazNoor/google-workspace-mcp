@@ -4,7 +4,7 @@ import { type Account, COMMAND, DEFAULT_DIR, label, openAccounts, UserError } fr
 import { type Catalog, type GoogleFunction, loadCatalog } from "./catalog.js";
 import { type Answer, openGoogle, type Outcome, textResult } from "./google.js";
 import { type Service, SERVICES, USUAL } from "./services.js";
-import { EVERYDAY, type Input, inputSchema, type ToolSpec } from "./tools.js";
+import { EVERYDAY, type Input, inputSchema, LEFT_OUT, type ToolSpec } from "./tools.js";
 
 export type { Answer, Form, Outcome } from "./google.js";
 export type { Service } from "./services.js";
@@ -110,6 +110,8 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
   const accounts = openAccounts(dir, http);
   const google = openGoogle(accounts, http);
   const loading = new Map<string, Promise<Catalog>>();
+  /** In which time zone the calendar of each account counts. */
+  const zones = new Map<string, string>();
 
   /** Reads the accounts each time, because the user can sign in while the program runs. */
   const current = async () => {
@@ -141,6 +143,26 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
     }
   };
 
+  /**
+   * A calendar that was never opened counts in UTC, and "at ten" would be hours off. Then the clock of this computer is used.
+   * Every other calendar knows better, because this program can run far away from its user.
+   */
+  const zoneFor = async (account: string, options: CallOptions): Promise<string | undefined> => {
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (here === "UTC") return undefined;
+    if (!zones.has(account)) {
+      const longAgo = { startTime: "1990-01-01T00:00:00", endTime: "1990-01-02T00:00:00", pageSize: 1 };
+      try {
+        const answer = await google.call({ service: "calendar", name: "list_events" }, longAgo, { ...options, account, answer: undefined });
+        const [part] = answer.kind === "result" && !answer.result.isError ? answer.result.content : [];
+        if (part?.type === "text") zones.set(account, String((JSON.parse(part.text) as { timeZone?: string }).timeZone));
+      } catch {
+        // The call itself goes on, and says what is wrong.
+      }
+    }
+    return zones.get(account) === "UTC" ? here : undefined;
+  };
+
   const run = async (
     { id, writes }: { id: string; writes: boolean },
     args: Input,
@@ -166,7 +188,11 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
     if (!options.forms && (id === "gmail.reply" || id === "gmail.forward")) {
       return result(`Not sent. ${NO_FORMS}. Use gmail_draft, with reply_to for a reply.`, true);
     }
-    const outcome = await ask(name, args);
+    const input = { ...LEFT_OUT[id], ...args };
+    // A change of the title alone must not touch the time of an event.
+    const hasTime = args.eventId === undefined || args.startTime !== undefined || args.endTime !== undefined;
+    if (service === "calendar" && "timeZone" in args && hasTime) input.timeZone ??= await zoneFor(account.name, options);
+    const outcome = await ask(name, input);
     return outcome.kind === "form" && (await accounts.list()).length > 1 ? { ...outcome, account: label(account) } : outcome;
   };
 
@@ -175,7 +201,8 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
     const [first] = found;
     if (!first) return "Nothing fits. The description of this tool names every function.";
     if (found.length === 1) {
-      return `${first.id} (${kindOf(first)})\n${first.description}\nInput: ${JSON.stringify(first.inputSchema)}`;
+      const used = LEFT_OUT[first.id] ? `\nUsed if left out: ${JSON.stringify(LEFT_OUT[first.id])}` : "";
+      return `${first.id} (${kindOf(first)})\n${first.description}\nInput: ${JSON.stringify(first.inputSchema)}${used}`;
     }
     const lines = found.map((fn) => `${fn.id} (${kindOf(fn)}): ${fn.description.split(/(?<=\.)\s/)[0]!.slice(0, 160)}`);
     return [...lines, "Use the ID of one of them to see its input."].join("\n");

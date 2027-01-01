@@ -285,3 +285,8 @@ export const EVERYDAY: EverydayTool[] = [
     args: ({ query, limit = 10 }) => ({ query, maxResults: limit }),
   },
 ];
+
+/** What an agent should not have to ask for. Without this, an empty presentation comes with 110,000 characters of layouts. */
+export const LEFT_OUT: Record<string, Input> = {
+  "slides.read_presentation": { fields: "presentationId,title,pageSize,locale,slides" },
+};

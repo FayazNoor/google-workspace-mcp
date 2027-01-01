@@ -38,13 +38,23 @@ interface KnownForm {
   requestedSchema?: { properties?: Record<string, { title?: string; enum?: string[]; enumNames?: string[] }> };
 }
 
-/** Google writes Markdown, and addresses that cannot be clicked. A prompt shows plain text. */
+const unescape = (markdown: string): string => markdown.replace(/\\(?=[!-/:-@[-`{-~])/g, "");
+
+/**
+ * Links that only Google can write here, because it escapes every "]" that comes from a person.
+ * A "[" in the middle of a title moves to its start. That is only a matter of looks.
+ */
+const LINK = /\[((?:\\.|[^[\]\\])*)\]\(https:\/\/(?:calendar\.google\.com\/calendar\/event\?eid=[\w-]+|contacts\.google\.com\/([^\s()]+))\)/g;
+
+/** Google writes Markdown, and addresses that cannot be clicked. A prompt shows plain text, and no address gets lost. */
 const plain = (markdown: string): string =>
-  markdown
-    .replace(/\uff20/g, "@")
-    .replace(/\u2060/g, "")
-    .replace(/\*\*/g, "")
-    .replace(/\\(?=[^\w\s])/g, "")
+  unescape(
+    markdown
+      .replace(/\uff20/g, "@")
+      .replace(/\u2060/g, "")
+      .replace(LINK, (_, text: string, address?: string) => (address && address !== unescape(text) ? `${text} (${address})` : text))
+      .replace(/\*\*/g, ""),
+  )
     .trim()
     .replace(/\s*\n\s*/g, " · ")
     .replace(/\s+/g, " ");

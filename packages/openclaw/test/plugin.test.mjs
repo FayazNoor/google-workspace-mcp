@@ -237,6 +237,36 @@ test("a new event names its guests first", async () => {
   assert.match(requireApproval.description, /^Guests: omar@example\.com · long long/);
 });
 
+// Google's text of 1 January 2027, with its own way to write special characters. A "]" that a person typed is always "\\]".
+const UPDATE = (guests) => `**[[Team\\] Plan (new) a\\_b](https://calendar.google.com/calendar/event?eid=${"c2Uy".repeat(22)})**  \n**Was:** Sat 2 Jan · 10:00–10:30 PKT  \n**To:** Sat 2 Jan · 11:00–11:30 PKT  \nYou, ${guests}`;
+const guest = (address, name = address) => `[${name}](https://contacts.google.com/${address})\u2060\\*`;
+
+test("Google's links become plain text, and every address stays", async () => {
+  google.asks.add("calendar.update_event");
+  const describe = async (guests) => {
+    google.form = withText(UPDATE(guests));
+    const { ask, question } = load();
+    return ask("google_ask_user", await question("google_calendar_update", { event_id: "e1", start: "2027-01-02T11:00:00" }));
+  };
+  const few = await describe([guest("a_b@example.com"), guest("evil@example.net", "sara@example.com"), "[x](https://example.net/a@b)"].join(", "));
+  assert.match(
+    few.requireApproval.description,
+    /^\[Team\] Plan \(new\) a_b · Was: Sat 2 Jan · 10:00–10:30 PKT · To: Sat 2 Jan · 11:00–11:30 PKT · You, a_b@example\.com\*, sara@example\.com \(evil@example\.net\)\*, \[x\]\(https:\/\/example\.net\/a@b\) Allow/,
+  );
+  // An event with six guests can be moved. With the links, three were too many.
+  const six = Array.from({ length: 6 }, (_, i) => `person${i}@example.com`);
+  const { requireApproval } = await describe(six.map((one) => guest(one)).join(", "));
+  for (const one of six) assert.ok(requireApproval.description.includes(one), one);
+});
+
+test("an address with an underscore is not named twice", async () => {
+  google.form = withText("To: a\\_b\uff20example.\u2060com, c.\u2060d\\+e\uff20example.\u2060com  \n\nSubject: x");
+  const { ask, question } = load();
+  const email = { to: ["a_b@example.com", "c.d+e@example.com"], subject: "x", body: "y" };
+  const { requireApproval } = await ask("google_ask_user", await question("google_gmail_send", email));
+  assert.match(requireApproval.description, /^To: a_b@example\.com, c\.d\+e@example\.com · Subject: x Allow/);
+});
+
 test("an action whose input does not name everybody is shown in full, or not at all", async () => {
   const send = (input) => ({ function: "gmail.send_message", input });
   const actions = [

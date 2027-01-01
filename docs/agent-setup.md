@@ -38,6 +38,8 @@ Tell your user what to expect:
 
 If Google says that the limit for projects is reached, they pick an existing project under "Select Project".
 
+For another account, add `--account work` to the command, with any name. Google then asks which account it is, and the key has to be made in that account too.
+
 ## 5. Test it
 
 Your app sees the new tools after a restart. Ask your user to restart it, then:

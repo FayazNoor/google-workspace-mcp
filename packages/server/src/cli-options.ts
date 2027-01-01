@@ -1,7 +1,15 @@
-/** Which services a sign-in asks for. */
+/** What a sign-in asks for, and where the user gets the key for it. */
 
 import { type Account, UserError } from "./accounts.js";
 import { type Service, SERVICES, USUAL } from "./services.js";
+
+/** Google's page for a personal key: desktop app, marked for an AI agent. */
+const KEY_PAGE =
+  "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true";
+
+/** A key belongs to the account it is made in. The browser opens the first account, so for another one Google has to ask. */
+export const keyPage = (another: boolean): string =>
+  another ? `https://accounts.google.com/AccountChooser?${new URLSearchParams({ continue: KEY_PAGE })}` : KEY_PAGE;
 
 function parse(list: string): Service[] {
   const names = list.split(",").map((name) => name.trim()).filter(Boolean);
