@@ -17,6 +17,7 @@ import {
   formatEmailList,
   type ToolResult,
 } from "../../shared/formatting.js";
+import { askPerson } from "../../shared/approval.js";
 import { ReadOnlyModeError } from "../../shared/errors.js";
 import { normalizeGoogleError } from "../../shared/google-error.js";
 
@@ -37,33 +38,17 @@ async function getGmailClient(config: ResolvedWorkspaceConfig) {
   return createGmailClient(oauth);
 }
 
-/** OpenClaw cuts the text of an approval prompt at this length. */
-const PROMPT_LENGTH = 512;
-
-/** Asks a person before an email goes out. The agent cannot answer the prompt. */
 export function approveSend(params: Record<string, unknown>) {
   const recipients = [params.to, params.cc, params.bcc]
     .flatMap((field) => String(field ?? "").split(","))
     .map((address) => address.trim())
     .filter(Boolean);
-  const count = `${recipients.length} recipient${recipients.length === 1 ? "" : "s"}`;
-  const shown = `To ${count}: ${recipients.join(", ")}.`.replace(/\s+/g, " ");
-  // A recipient that does not fit would be approved unseen.
-  if (shown.length > PROMPT_LENGTH) {
-    return {
-      block: true,
-      blockReason: `An approval prompt cannot show all ${count}. Send the email to fewer people at a time.`,
-    };
-  }
-
-  const subject = String(params.subject ?? "").replace(/\s+/g, " ");
-  return {
-    requireApproval: {
-      title: "Send email",
-      description: `${shown} Subject: ${subject}`.slice(0, PROMPT_LENGTH),
-      allowedDecisions: ["allow-once" as const, "deny" as const],
-    },
-  };
+  return askPerson({
+    title: "Send email",
+    action: "To",
+    people: { list: recipients, noun: "recipient" },
+    details: `Subject: ${String(params.subject ?? "")}`,
+  });
 }
 
 /** Saves an attachment. The agent chooses the name, so a file that exists is never replaced: "a.pdf", "a (1).pdf". */

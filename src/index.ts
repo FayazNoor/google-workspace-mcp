@@ -10,7 +10,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { resolvePluginConfig } from "./config/schema.js";
 import { buildAuthTools } from "./auth/tools.js";
 import { buildGmailTools, approveSend } from "./services/gmail/tools.js";
-import { buildCalendarTools } from "./services/calendar/tools.js";
+import { approveCalendarChange, buildCalendarTools } from "./services/calendar/tools.js";
 import { buildDriveTools } from "./services/drive/tools.js";
 import { buildContactsTools } from "./services/contacts/tools.js";
 import { buildTasksTools } from "./services/tasks/tools.js";
@@ -31,11 +31,14 @@ export default definePluginEntry({
       api.registerTool(tool);
     }
 
-    const { gmail } = config.services;
-    if (gmail.enabled && !gmail.readOnly && gmail.confirmSend) {
-      api.on("before_tool_call", (event) =>
-        event.toolName === "google_gmail_send" ? approveSend(event.params) : undefined,
-      );
+    const { gmail, calendar } = config.services;
+    const askBeforeMail = gmail.enabled && !gmail.readOnly && gmail.confirmSend;
+    const askBeforeEvents = calendar.enabled && !calendar.readOnly && calendar.confirmWrites;
+    if (askBeforeMail || askBeforeEvents) {
+      api.on("before_tool_call", async ({ toolName, params }) => {
+        if (askBeforeMail && toolName === "google_gmail_send") return approveSend(params);
+        if (askBeforeEvents) return approveCalendarChange(toolName, params, config);
+      });
     }
 
     // Service tools — registered conditionally based on config, as optional tools

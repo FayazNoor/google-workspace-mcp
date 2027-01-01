@@ -129,11 +129,11 @@ tail -50 ~/.openclaw/logs/gateway.log | grep -i workspace
 
 ---
 
-### Gmail: sending says that plugin approvals are unavailable
+### Gmail or Calendar: plugin approvals are unavailable
 
-**Cause:** Each email needs your approval, and no connected app or chat can show the prompt.
+**Cause:** Each email and each calendar change needs your approval, and no connected app or chat can show the prompt.
 
-**Fix:** Connect a chat that supports `/approve`, or set up [`approvals.plugin`](https://docs.openclaw.ai/plugins/plugin-permission-requests). For an agent that runs unattended, set `confirmSend: false` in the `gmail` config.
+**Fix:** Connect a chat that supports `/approve`, or set up [`approvals.plugin`](https://docs.openclaw.ai/plugins/plugin-permission-requests). For an agent that runs unattended, set `confirmSend: false` in the `gmail` config, or `confirmWrites: false` in the `calendar` config.
 
 ---
 

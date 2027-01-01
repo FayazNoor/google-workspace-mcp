@@ -18,6 +18,8 @@ export interface GmailServiceConfig {
 export interface CalendarServiceConfig {
   enabled: boolean;
   readOnly: boolean;
+  /** Ask the user before each change. Turn off only for agents that run unattended. */
+  confirmWrites: boolean;
   defaultCalendarId: string;
   defaultTimeZone?: string;
   upcomingWindowDays: number;
@@ -88,6 +90,7 @@ const SERVICE_DEFAULTS: ServiceConfigMap = {
   calendar: {
     enabled: true,
     readOnly: false,
+    confirmWrites: true,
     defaultCalendarId: "primary",
     upcomingWindowDays: 7,
   },
@@ -170,6 +173,10 @@ export function resolvePluginConfig(api: {
           envBool("GOOGLE_WORKSPACE_CALENDAR_READ_ONLY") ??
           svc.calendar?.readOnly ??
           SERVICE_DEFAULTS.calendar.readOnly,
+        confirmWrites:
+          envBool("GOOGLE_WORKSPACE_CALENDAR_CONFIRM_WRITES") ??
+          svc.calendar?.confirmWrites ??
+          SERVICE_DEFAULTS.calendar.confirmWrites,
         defaultCalendarId:
           envString("GOOGLE_WORKSPACE_CALENDAR_ID") ??
           svc.calendar?.defaultCalendarId ??

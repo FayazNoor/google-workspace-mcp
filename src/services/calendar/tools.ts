@@ -5,7 +5,7 @@
 
 import type { ResolvedWorkspaceConfig } from "../../config/schema.js";
 import { createAuthService } from "../../auth/google-auth.js";
-import { createCalendarClient } from "./client.js";
+import { type CalendarClient, createCalendarClient } from "./client.js";
 import {
   textResult,
   errorResult,
@@ -13,6 +13,7 @@ import {
   formatEventList,
   type ToolResult,
 } from "../../shared/formatting.js";
+import { askPerson, shorten } from "../../shared/approval.js";
 import { ReadOnlyModeError } from "../../shared/errors.js";
 import { normalizeGoogleError } from "../../shared/google-error.js";
 
@@ -31,6 +32,55 @@ async function getCalendarClient(config: ResolvedWorkspaceConfig) {
   const auth = createAuthService(config);
   const oauth = await auth.createAuthenticatedClient();
   return createCalendarClient(oauth);
+}
+
+/** A person cannot judge an ID, so the prompt names the event if Google answers in time. */
+export async function nameEvent(
+  getClient: () => Promise<CalendarClient>,
+  calendarId: string,
+  eventId: string,
+): Promise<string> {
+  try {
+    const event = await (await getClient()).getEvent(calendarId, eventId);
+    return `"${shorten(event.summary ?? "(no title)")}" (${event.start})`;
+  } catch {
+    return `the event with the ID ${shorten(eventId)}`;
+  }
+}
+
+/** Returns nothing for tools that only read. */
+export async function approveCalendarChange(
+  toolName: string,
+  params: Record<string, unknown>,
+  config: ResolvedWorkspaceConfig,
+) {
+  const named = () =>
+    nameEvent(() => getCalendarClient(config), config.services.calendar.defaultCalendarId, String(params.eventId));
+
+  switch (toolName) {
+    case "google_calendar_create_event":
+      return askPerson({
+        title: "Create calendar event",
+        action: `"${shorten(params.summary)}" from ${shorten(params.start)} to ${shorten(params.end ?? params.start)}.`,
+        people: { list: ((params.attendees as string[] | undefined) ?? []).map(String), noun: "guest" },
+        details: [params.location && `Place: ${params.location}.`, params.description].filter(Boolean).join(" "),
+      });
+    case "google_calendar_update_event": {
+      const changes = [
+        ["title", params.summary],
+        ["start", params.start],
+        ["end", params.end],
+        ["place", params.location],
+      ].flatMap(([name, value]) => (value ? [`${name}: ${shorten(value)}`] : []));
+      return askPerson({
+        title: "Change calendar event",
+        action: `Change ${await named()}. ${changes.join(", ")}`,
+        details: params.description ? `description: ${params.description}` : "",
+      });
+    }
+    case "google_calendar_delete_event":
+      return askPerson({ title: "Delete calendar event", action: `Delete ${await named()}. This cannot be undone.` });
+  }
 }
 
 export function buildCalendarTools(
@@ -98,7 +148,7 @@ export function buildCalendarTools(
       name: "google_calendar_create_event",
       label: "Create Calendar Event",
       description:
-        "Create a new Google Calendar event. Requires confirmation — set confirmed to true after the user confirms. Blocked in read-only mode.",
+        "Create a new Google Calendar event. OpenClaw asks the user for approval. Blocked in read-only mode.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -136,12 +186,6 @@ export function buildCalendarTools(
             items: { type: "string" },
             description: "List of attendee email addresses.",
           },
-          confirmed: {
-            type: "boolean",
-            default: false,
-            description:
-              "Set to true after the user has confirmed the event details. Do not set to true on the first call.",
-          },
         },
       },
       execute: async (_id, params) => {
@@ -149,27 +193,10 @@ export function buildCalendarTools(
           return errorResult(new ReadOnlyModeError("calendar", "create event"));
         }
 
-        const confirmed = params.confirmed as boolean | undefined;
         const summary = params.summary as string;
         const startStr = params.start as string;
         const endStr = params.end as string | undefined;
         const timeZone = (params.timeZone as string | undefined) ?? calConfig.defaultTimeZone;
-
-        if (!confirmed) {
-          const lines = [
-            "**Ready to create event:**",
-            "",
-            `Title: ${summary}`,
-            `Start: ${startStr}`,
-          ];
-          if (endStr) lines.push(`End: ${endStr}`);
-          if (params.location) lines.push(`Location: ${params.location as string}`);
-          if (params.description) lines.push(`Description: ${params.description as string}`);
-          if (params.attendees) lines.push(`Attendees: ${(params.attendees as string[]).join(", ")}`);
-          lines.push("");
-          lines.push("Please confirm to create this event (set confirmed: true).");
-          return textResult(lines.join("\n"));
-        }
 
         try {
           const client = await getCalendarClient(config);
@@ -207,7 +234,7 @@ export function buildCalendarTools(
       name: "google_calendar_update_event",
       label: "Update Calendar Event",
       description:
-        "Update an existing Google Calendar event. Requires confirmation. Blocked in read-only mode.",
+        "Update an existing Google Calendar event. OpenClaw asks the user for approval. Blocked in read-only mode.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -241,33 +268,11 @@ export function buildCalendarTools(
             type: "string",
             description: "New event description.",
           },
-          confirmed: {
-            type: "boolean",
-            default: false,
-            description:
-              "Set to true after the user has confirmed the changes.",
-          },
         },
       },
       execute: async (_id, params) => {
         if (calConfig.readOnly) {
           return errorResult(new ReadOnlyModeError("calendar", "update event"));
-        }
-
-        const confirmed = params.confirmed as boolean | undefined;
-        if (!confirmed) {
-          const changes: string[] = [];
-          if (params.summary) changes.push(`Title → ${params.summary as string}`);
-          if (params.start) changes.push(`Start → ${params.start as string}`);
-          if (params.end) changes.push(`End → ${params.end as string}`);
-          if (params.location) changes.push(`Location → ${params.location as string}`);
-          if (params.description) changes.push(`Description → ${params.description as string}`);
-
-          return textResult(
-            `**Ready to update event ${params.eventId as string}:**\n\n` +
-              changes.join("\n") +
-              "\n\nPlease confirm to apply these changes (set confirmed: true).",
-          );
         }
 
         try {
@@ -315,7 +320,7 @@ export function buildCalendarTools(
       name: "google_calendar_delete_event",
       label: "Delete Calendar Event",
       description:
-        "Delete a Google Calendar event. Requires confirmation. Blocked in read-only mode.",
+        "Delete a Google Calendar event. OpenClaw asks the user for approval. Blocked in read-only mode.",
       parameters: {
         type: "object",
         additionalProperties: false,
@@ -325,25 +330,11 @@ export function buildCalendarTools(
             type: "string",
             description: "The event ID to delete.",
           },
-          confirmed: {
-            type: "boolean",
-            default: false,
-            description:
-              "Set to true after the user has confirmed deletion.",
-          },
         },
       },
       execute: async (_id, params) => {
         if (calConfig.readOnly) {
           return errorResult(new ReadOnlyModeError("calendar", "delete event"));
-        }
-
-        const confirmed = params.confirmed as boolean | undefined;
-        if (!confirmed) {
-          return textResult(
-            `**Ready to delete event ${params.eventId as string}.**\n\n` +
-              "This action cannot be undone. Please confirm (set confirmed: true).",
-          );
         }
 
         try {

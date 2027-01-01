@@ -52,6 +52,7 @@ export interface CalendarClient {
     params: UpdateEventParams,
   ): Promise<CalendarEvent>;
   deleteEvent(calendarId: string, eventId: string): Promise<void>;
+  getEvent(calendarId: string, eventId: string): Promise<CalendarEvent>;
   findNextMeeting(calendarId: string): Promise<CalendarEvent | null>;
 }
 
@@ -133,6 +134,11 @@ export function createCalendarClient(auth: OAuth2Client): CalendarClient {
 
     async deleteEvent(calendarId, eventId) {
       await calendar.events.delete({ calendarId, eventId });
+    },
+
+    async getEvent(calendarId, eventId) {
+      const res = await calendar.events.get({ calendarId, eventId }, { timeout: 5_000 });
+      return toCalendarEvent(res.data);
     },
 
     async findNextMeeting(calendarId) {
