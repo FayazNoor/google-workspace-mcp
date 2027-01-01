@@ -1,0 +1,147 @@
+/** Calls Google's MCP servers. If Google asks for approval, its form is handed on, never answered here. */
+
+import { type CallToolResult, Client, StreamableHTTPClientTransport, type Tool } from "@modelcontextprotocol/client";
+
+import { type Accounts, UserError } from "./accounts.js";
+import { type Service, serviceUrl } from "./services.js";
+
+/** More than this does not help an agent, and it fills its memory. */
+const LONGEST_ANSWER = 80_000;
+/** The code for "this needs a form, and the app cannot show forms". */
+const FORM_NEEDED = -32021;
+
+/** Google's question to the user, exactly as Google sent it. */
+export interface Form {
+  inputRequests: Record<string, unknown>;
+  requestState?: string;
+}
+
+/** What the user answered, with Google's own state. */
+export interface Answer {
+  inputResponses: Record<string, unknown>;
+  requestState?: string;
+}
+
+export type Outcome = { kind: "result"; result: CallToolResult } | { kind: "form"; form: Form };
+
+export interface CallOptions {
+  account: string;
+  /** Whether the app can show a form to the user. */
+  forms: boolean;
+  answer?: Answer;
+  signal?: AbortSignal;
+}
+
+export interface Google {
+  call(fn: { service: Service; name: string }, args: Record<string, unknown>, options: CallOptions): Promise<Outcome>;
+  /** Google's functions of one service. This needs no sign-in. */
+  list(service: Service): Promise<Tool[]>;
+  close(): Promise<void>;
+}
+
+export function textResult(text: string, isError = false): CallToolResult {
+  return { content: [{ type: "text", text }], ...(isError && { isError }) };
+}
+
+/** The library wraps what goes wrong during a request. The message for the user is somewhere inside. */
+function messageForUser(error: unknown): UserError | undefined {
+  for (let cause = error; cause instanceof Error; cause = cause.cause) if (cause instanceof UserError) return cause;
+  return undefined;
+}
+
+/** Google sends the same data as text and as an object. One of them is enough. */
+function tidy({ content, structuredContent, isError }: CallToolResult): CallToolResult {
+  let room = LONGEST_ANSWER;
+  const parts = content.length > 0 || !structuredContent ? content : textResult(JSON.stringify(structuredContent)).content;
+  const short = parts.flatMap((part): CallToolResult["content"] => {
+    if (part.type !== "text") return [part];
+    if (room <= 0) return [];
+    const text = part.text.slice(0, room);
+    room -= part.text.length;
+    const note = room < 0 ? "\n[Cut after 80,000 characters. Ask for a smaller part.]" : "";
+    return [{ type: "text", text: text + note }];
+  });
+  return { content: short, ...(isError && { isError }) };
+}
+
+export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Google {
+  const clients = new Map<string, Promise<Client>>();
+
+  const connect = (key: string, url: string, forms: boolean, fetcher: typeof fetch): Promise<Client> => {
+    const open = async (): Promise<Client> => {
+      const client = new Client(
+        { name: "google-workspace-mcp", version: "1.0.0" },
+        {
+          capabilities: forms ? { elicitation: { form: {} } } : {},
+          versionNegotiation: { mode: "auto" },
+          inputRequired: { autoFulfill: false },
+        },
+      );
+      await client.connect(new StreamableHTTPClientTransport(new URL(url), { fetch: fetcher }));
+      return client;
+    };
+    const known = clients.get(key) ?? open();
+    clients.set(key, known);
+    // After a failed start, the next call tries again.
+    known.catch(() => clients.delete(key));
+    return known;
+  };
+
+  const signedIn = (account: string): typeof fetch => {
+    return async (input, init) => {
+      const send = async (renew: boolean): Promise<Response> => {
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${await accounts.accessToken(account, renew)}`);
+        return http(input, { ...init, headers });
+      };
+      const response = await send(false);
+      if (response.status !== 401) return response;
+      const again = await send(true);
+      if (again.status === 401) throw accounts.ended(account);
+      return again;
+    };
+  };
+
+  return {
+    async call(fn, args, { account, forms, answer, signal }) {
+      try {
+        const url = serviceUrl(fn.service, forms);
+        const client = await connect(`${account} ${url}`, url, forms, signedIn(account));
+        const result = await client.callTool(
+          { name: fn.name, arguments: args, ...answer },
+          { allowInputRequired: true, signal, timeout: 120_000 },
+        );
+        if ("inputRequests" in result || "requestState" in result) {
+          const { inputRequests = {}, requestState } = result as Partial<Form>;
+          return { kind: "form", form: { inputRequests, ...(requestState !== undefined && { requestState }) } };
+        }
+        return { kind: "result", result: tidy(result as CallToolResult) };
+      } catch (error) {
+        if ((error as { code?: unknown }).code === FORM_NEEDED) {
+          const text = "This needs your approval, and this app cannot show Google's approval form.";
+          return { kind: "result", result: textResult(text, true) };
+        }
+        throw messageForUser(error) ?? error;
+      }
+    },
+
+    async list(service) {
+      const url = serviceUrl(service, true);
+      const client = await connect(url, url, true, http);
+      const tools: Tool[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await client.listTools(cursor ? { cursor } : undefined);
+        tools.push(...page.tools);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return tools;
+    },
+
+    async close() {
+      const open = await Promise.allSettled(clients.values());
+      clients.clear();
+      await Promise.all(open.map((one) => (one.status === "fulfilled" ? one.value.close() : undefined)));
+    },
+  };
+}
