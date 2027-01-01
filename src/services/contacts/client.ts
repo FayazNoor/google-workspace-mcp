@@ -3,7 +3,7 @@
  */
 
 import { google } from "googleapis";
-import type { OAuth2Client } from "google-auth-library";
+import type { OAuth2Client } from "../../auth/google-auth.js";
 
 export interface Contact {
   resourceName?: string;

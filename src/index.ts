@@ -9,7 +9,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
 import { resolvePluginConfig } from "./config/schema.js";
 import { buildAuthTools } from "./auth/tools.js";
-import { buildGmailTools } from "./services/gmail/tools.js";
+import { buildGmailTools, sendApproval } from "./services/gmail/tools.js";
 import { buildCalendarTools } from "./services/calendar/tools.js";
 import { buildDriveTools } from "./services/drive/tools.js";
 import { buildContactsTools } from "./services/contacts/tools.js";
@@ -29,6 +29,15 @@ export default definePluginEntry({
     // Auth tools — always registered, never optional
     for (const tool of buildAuthTools(config)) {
       api.registerTool(tool);
+    }
+
+    const { gmail } = config.services;
+    if (gmail.enabled && !gmail.readOnly && gmail.confirmSend) {
+      api.on("before_tool_call", (event) =>
+        event.toolName === "google_gmail_send"
+          ? { requireApproval: sendApproval(event.params) }
+          : undefined,
+      );
     }
 
     // Service tools — registered conditionally based on config, as optional tools

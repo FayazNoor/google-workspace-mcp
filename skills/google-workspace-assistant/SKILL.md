@@ -35,7 +35,7 @@ If any tool returns an authentication error, use the auth tools to re-authorize.
 - `google_gmail_read` — read a specific email by message ID
 - `google_gmail_list_unread` — list unread inbox messages
 - `google_gmail_list_by_label` — list messages by label name
-- `google_gmail_send` — compose and send an email (blocked in read-only mode)
+- `google_gmail_send` — compose and send an email (OpenClaw asks the user for approval; blocked in read-only mode)
 
 ## Tool Map — Calendar
 

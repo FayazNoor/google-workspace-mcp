@@ -33,6 +33,22 @@ async function getGmailClient(config: ResolvedWorkspaceConfig) {
   return createGmailClient(oauth);
 }
 
+/** The prompt a person answers before an email goes out. The agent cannot answer it. */
+export function sendApproval(params: Record<string, unknown>) {
+  const recipients = [params.to, params.cc, params.bcc]
+    .flatMap((field) => String(field ?? "").split(","))
+    .map((address) => address.trim())
+    .filter(Boolean);
+  const count = `${recipients.length} recipient${recipients.length === 1 ? "" : "s"}`;
+  // Recipients come first, because OpenClaw shows 512 characters at most.
+  const description = `To ${count}: ${recipients.join(", ")}. Subject: ${String(params.subject ?? "")}`;
+  return {
+    title: "Send email",
+    description: description.replace(/\s+/g, " ").slice(0, 512),
+    allowedDecisions: ["allow-once" as const, "deny" as const],
+  };
+}
+
 export function buildGmailTools(
   config: ResolvedWorkspaceConfig,
 ): ToolDefinition[] {

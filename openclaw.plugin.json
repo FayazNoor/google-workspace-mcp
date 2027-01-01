@@ -2,7 +2,7 @@
   "id": "openclaw-google-workspace",
   "name": "OpenClaw Google Workspace",
   "description": "All-in-one Google Workspace integration with shared OAuth. Gmail, Calendar, Drive, Contacts, Tasks, Sheets.",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "skills": ["./skills"],
   "contracts": {
     "tools": [
@@ -58,6 +58,7 @@
             "properties": {
               "enabled": { "type": "boolean", "default": true },
               "readOnly": { "type": "boolean", "default": false },
+              "confirmSend": { "type": "boolean", "default": true },
               "maxSearchResults": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
             }
           },
