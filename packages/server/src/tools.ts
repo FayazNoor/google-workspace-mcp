@@ -262,7 +262,7 @@ export const EVERYDAY: EverydayTool[] = [
   {
     name: "tasks_add",
     title: "Add a task",
-    description: "Add a task to the user's list.",
+    description: "Add a task or a reminder to the user's Google Tasks.",
     inputSchema: inputSchema({ title: text(), notes: text(), date: text("e.g. 2027-01-04"), list_id: text() }, ["title"]),
     writes: true,
     id: "tasks.create_task",
