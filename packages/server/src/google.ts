@@ -24,7 +24,10 @@ export interface Answer {
   requestState?: string;
 }
 
-export type Outcome = { kind: "result"; result: CallToolResult } | { kind: "form"; form: Form };
+export type Outcome =
+  | { kind: "result"; result: CallToolResult }
+  /** `account` is there if the user has several. Google's own text does not say which one it is about. */
+  | { kind: "form"; form: Form; account?: string };
 
 export interface CallOptions {
   account: string;

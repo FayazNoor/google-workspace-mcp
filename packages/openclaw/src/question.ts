@@ -8,6 +8,8 @@ export interface Question {
   title: string;
   input: Record<string, unknown>;
   form: Form;
+  /** Set if the user has several accounts. */
+  account?: string;
   /** Set only when the user has agreed. */
   answer?: Answer;
 }
@@ -50,7 +52,7 @@ const plain = (markdown: string): string =>
 const refuse = (blockReason: string) => ({ block: true, blockReason });
 
 /** What the hook returns to OpenClaw: a prompt, or the reason why there is none. `decided` gets the answer, or nothing after a no. */
-export function promptFor({ tool, title, input, form }: Question, decided: (answer?: Answer) => void) {
+export function promptFor({ tool, title, input, form, account }: Question, decided: (answer?: Answer) => void) {
   const [[key, request] = [], ...otherRequests] = Object.entries(form.inputRequests);
   const { message = "", requestedSchema } = (request?.params ?? {}) as KnownForm;
   const [[field, choice] = [], ...otherFields] = Object.entries(requestedSchema?.properties ?? {});
@@ -68,15 +70,16 @@ export function promptFor({ tool, title, input, form }: Question, decided: (answ
   const list = lists.map(({ name, people }) => `${name[0]!.toUpperCase()}${name.slice(1)}: ${people.join(", ")} · `).join("");
 
   const text = plain(`${message} ${choice.title ?? ""}`);
+  const from = account ? `Account: ${account} · ` : "";
   // Google's own text often begins with the same people. Then they need not stand there twice.
-  const names = text.startsWith(list) ? "" : list;
-  const room = ROOM - names.length - note.length;
+  const start = from + (text.startsWith(list) ? "" : list);
+  const room = ROOM - start.length - note.length;
   if (text.length > room && everybody.length === 0) {
     return refuse(
       "Google's question is too long for a prompt, so the user could not check it. For an email, use google_gmail_send. Anything else the user has to do in Google itself.",
     );
   }
-  if (text.length > room && room - (list.length - names.length) < LEAST) {
+  if (text.length > room && ROOM - from.length - list.length - note.length < LEAST) {
     return refuse(`A prompt cannot show all ${everybody.length} people. Try again with fewer at a time.`);
   }
 
@@ -87,7 +90,7 @@ export function promptFor({ tool, title, input, form }: Question, decided: (answ
   return {
     requireApproval: {
       title: `Google asks: ${title}`,
-      description: names + (text.length > room ? `${text.slice(0, room - 1)}…` : text) + note,
+      description: start + (text.length > room ? `${text.slice(0, room - 1)}…` : text) + note,
       allowedDecisions: ["allow-once" as const, ...(always < 0 ? [] : ["allow-always" as const]), "deny" as const],
       timeoutReason: "The user has not answered yet. The question stays open: ask again with the same id when they are back.",
       onResolution: (decision: string) => {

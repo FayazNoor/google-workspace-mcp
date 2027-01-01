@@ -87,6 +87,17 @@ test("gmail_send hands on Google's form, and the answer sends the email", async 
   assert.deepEqual(google.calls[1].args, email);
 });
 
+test("with several accounts, a question says which one it is about", async (t) => {
+  const email = { to: ["sara@example.com"], subject: "Hi", body: "Text" };
+  const one = await setUp(t);
+  assert.equal((await one.call("gmail_send", email)).account, undefined);
+
+  const { call, store } = await setUp(t, { default: CHANGES, work: CHANGES });
+  assert.equal((await call("gmail_send", { ...email, account: "default" })).account, "default");
+  await store.save({ ...(await store.find("work")), address: "sara@company.com" });
+  assert.equal((await call("gmail_send", { ...email, account: "work" })).account, "work (sara@company.com)");
+});
+
 test("an app without forms gets a draft instead of a sent email", async (t) => {
   const { google, call } = await setUp(t);
   const email = { to: ["sara@example.com"], subject: "Hi", body: "Text" };

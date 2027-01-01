@@ -144,6 +144,20 @@ test("Google's question becomes a prompt, and only the user's yes sends the emai
   assert.match((await use("google_ask_user", { id })).blocked, /no open question/);
 });
 
+test("with two accounts, the prompt says first which one it is about", async (t) => {
+  const accounts = openAccounts(process.env.GOOGLE_WORKSPACE_MCP_HOME);
+  await accounts.save({ ...(await accounts.find("default")), name: "work", address: "sara@company.com" });
+  t.after(() => accounts.remove("work"));
+  const { ask, question } = load();
+  const { requireApproval } = await ask("google_ask_user", await question("google_gmail_send", { ...EMAIL, account: "work" }));
+  assert.match(requireApproval.description, /^Account: work \(sara@company\.com\) · To: sara@example\.com · Subject: Invoice/);
+  // The address counts in the room that OpenClaw gives.
+  google.form = withText(`To: sara@example.com \n${LONG}`);
+  const long = (await ask("google_ask_user", await question("google_gmail_send", { ...EMAIL, account: "work" }))).requireApproval;
+  assert.ok(long.description.length <= 512, `${long.description.length} characters`);
+  assert.match(long.description, /^Account: work .* To: sara@example\.com · long/);
+});
+
 test("after a no nothing is sent, and the question is closed", async () => {
   const { use, question } = load();
   const { id } = await question();

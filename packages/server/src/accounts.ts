@@ -21,6 +21,8 @@ export class UserError extends Error {}
 
 export interface Account {
   name: string;
+  /** The email address. Sign-ins from before version 1.1 do not have it. */
+  address?: string;
   /** The user's own key from the Google Cloud console. Only a web key has a fixed address to come back to. */
   client: { id: string; secret: string; redirect?: string };
   /** Services the account may read. */
@@ -30,9 +32,12 @@ export interface Account {
   tokens: { access: string; refresh: string; expiresAt: number };
 }
 
+/** What a person recognises an account by. */
+export const label = ({ name, address }: Pick<Account, "name" | "address">): string => (address ? `${name} (${address})` : name);
+
 /** One line for people and agents. It holds nothing secret. */
-export const describeAccount = ({ name, read, write }: Account): string =>
-  `${name}: reads ${read.join(", ")}; changes ${write.join(", ") || "nothing"}`;
+export const describeAccount = (account: Account): string =>
+  `${label(account)}: reads ${account.read.join(", ")}; changes ${account.write.join(", ") || "nothing"}`;
 
 export interface Accounts {
   /** All accounts whose file can be read. */
@@ -41,8 +46,8 @@ export interface Accounts {
   overview(): Promise<string[]>;
   /** Undefined if there is none with this name, or if its file is damaged. */
   find(name: string): Promise<Account | undefined>;
-  /** Picks an account. With several accounts, a change needs its name. */
-  choose(name: string | undefined, change: boolean): Promise<Account>;
+  /** Picks an account by its name or address. With several accounts, a change needs one of them. */
+  choose(wanted: string | undefined, change: boolean): Promise<Account>;
   save(account: Account): Promise<void>;
   /** Deletes the file. Returns false if Google could not be told. */
   remove(name: string): Promise<boolean>;
@@ -58,6 +63,7 @@ export interface TokenAnswer {
   refresh_token?: string;
   expires_in?: number;
   scope?: string;
+  id_token?: string;
   error?: string;
   error_description?: string;
 }
@@ -165,12 +171,15 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
       return Promise.all(all.map((name) => load(name).then(describeAccount, (error: Error) => `${name}: ${error.message}`)));
     },
 
-    async choose(name, change) {
+    async choose(wanted, change) {
       const all = await someNames();
-      const which = `Which account: ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format(all)}?`;
-      if (name !== undefined) {
-        if (!all.includes(name)) throw new UserError(`There is no account "${name}". ${which}`);
-        return load(name);
+      if (wanted !== undefined && all.includes(wanted)) return load(wanted);
+      const known = await Promise.all(all.map(async (name) => (await find(name)) ?? { name, address: undefined }));
+      const which = `Which account: ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format(known.map(label))}?`;
+      if (wanted !== undefined) {
+        const named = known.find(({ address }) => address?.toLowerCase() === wanted.toLowerCase());
+        if (!named) throw new UserError(`There is no account "${wanted}". ${which}`);
+        return load(named.name);
       }
       if (all.length === 1) return load(all[0]!);
       if (change || !all.includes("default")) throw new UserError(which);

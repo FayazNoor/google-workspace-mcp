@@ -25,7 +25,7 @@ export const SERVICES: Record<Service, ServiceInfo> = {
     write: ["chat.messages.create", "chat.messages.reactions.create", "chat.spaces.create", "chat.memberships"],
   },
   tasks: { host: "tasksmcp.googleapis.com", read: ["tasks.readonly"], write: ["tasks"] },
-  people: { host: "people.googleapis.com", read: ["contacts.readonly"], write: [] },
+  people: { host: "people.googleapis.com", read: ["contacts.readonly", "userinfo.profile"], write: [] },
 };
 
 /** What a sign-in asks for by itself. Chat is left out, because personal accounts can hardly use it. */

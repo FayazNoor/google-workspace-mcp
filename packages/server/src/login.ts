@@ -8,6 +8,18 @@ import type { AddressInfo } from "node:net";
 import { type Account, type Accounts, requestToken, UserError } from "./accounts.js";
 import { scopesFor, type Service } from "./services.js";
 
+/** Google always allows these two. They tell with which address the user signed in. */
+const WHO = ["openid", "https://www.googleapis.com/auth/userinfo.email"];
+
+/** The token comes straight from Google, so its signature needs no check. */
+function addressIn(idToken = ""): string | undefined {
+  try {
+    return (JSON.parse(Buffer.from(idToken.split(".")[1] ?? "", "base64url").toString()) as { email?: string }).email;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface LoginOptions {
   account: string;
   client: Account["client"];
@@ -58,8 +70,10 @@ export async function login(options: LoginOptions): Promise<Account> {
       );
     }
 
+    const address = addressIn(tokens.id_token);
     const account: Account = {
       name,
+      ...(address && { address }),
       client,
       read,
       write,
@@ -82,7 +96,7 @@ export async function login(options: LoginOptions): Promise<Account> {
       client_id: client.id,
       redirect_uri: redirect,
       response_type: "code",
-      scope: scopes.join(" "),
+      scope: [...WHO, ...scopes].join(" "),
       access_type: "offline",
       prompt: "consent",
       state,

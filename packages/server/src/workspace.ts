@@ -1,6 +1,6 @@
 /** Puts the parts together. The MCP server and the OpenClaw plugin both build on this. */
 
-import { type Account, COMMAND, DEFAULT_DIR, openAccounts, UserError } from "./accounts.js";
+import { type Account, COMMAND, DEFAULT_DIR, label, openAccounts, UserError } from "./accounts.js";
 import { type Catalog, type GoogleFunction, loadCatalog } from "./catalog.js";
 import { type Answer, openGoogle, type Outcome, textResult } from "./google.js";
 import { type Service, SERVICES, USUAL } from "./services.js";
@@ -166,7 +166,8 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
     if (!options.forms && (id === "gmail.reply" || id === "gmail.forward")) {
       return result(`Not sent. ${NO_FORMS}. Use gmail_draft, with reply_to for a reply.`, true);
     }
-    return ask(name, args);
+    const outcome = await ask(name, args);
+    return outcome.kind === "form" && (await accounts.list()).length > 1 ? { ...outcome, account: label(account) } : outcome;
   };
 
   const explain = (catalog: Catalog, query: string): string => {
