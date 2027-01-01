@@ -9,26 +9,30 @@ import { test } from "node:test";
 import { getRequiredScopes } from "../dist/src/auth/google-auth.js";
 import { resolvePluginConfig } from "../dist/src/config/schema.js";
 import plugin from "../dist/src/index.js";
+import { createCalendarClient } from "../dist/src/services/calendar/client.js";
+import { nameEvent } from "../dist/src/services/calendar/tools.js";
 import { createGmailClient } from "../dist/src/services/gmail/client.js";
 import { saveAttachment } from "../dist/src/services/gmail/tools.js";
 
 const readJson = (name) => JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), "utf8"));
 
 /** Registers the plugin and returns the tools and hooks that OpenClaw would receive. */
-function load(gmail = {}) {
-  const services = Object.fromEntries(
-    ["calendar", "drive", "contacts", "tasks", "sheets"].map((name) => [name, { enabled: true }]),
-  );
+function load({ gmail = {}, calendar = {} } = {}) {
+  const services = Object.fromEntries(["drive", "contacts", "tasks", "sheets"].map((name) => [name, { enabled: true }]));
   const tools = [];
   const hooks = {};
   plugin.register({
-    pluginConfig: { services: { ...services, gmail: { enabled: true, ...gmail } } },
-    registerTool: (tool) => tools.push(tool.name),
+    pluginConfig: {
+      services: { ...services, gmail: { enabled: true, ...gmail }, calendar: { enabled: true, ...calendar } },
+    },
+    registerTool: (tool) => tools.push(tool),
     on: (name, handler) => {
       hooks[name] = handler;
     },
   });
-  return { tools, hooks };
+  /** What OpenClaw does with a call: nothing (undefined), ask the user, or block it. */
+  const before = async (toolName, params = {}) => hooks.before_tool_call?.({ toolName, params });
+  return { tools, before };
 }
 
 /** Sends an email and returns the header block that Google would receive. */
@@ -71,10 +75,11 @@ test("Drive with writing on can still read existing files", () => {
 });
 
 test("sending an email waits for the user's approval and names every recipient", async () => {
-  const { hooks } = load();
-  const result = await hooks.before_tool_call?.({
-    toolName: "google_gmail_send",
-    params: { to: "a@example.com, b@example.com", cc: "c@example.com", bcc: "d@example.com", subject: "x".repeat(600) },
+  const result = await load().before("google_gmail_send", {
+    to: "a@example.com, b@example.com",
+    cc: "c@example.com",
+    bcc: "d@example.com",
+    subject: "x".repeat(600),
   });
   const approval = result?.requireApproval;
   assert.deepEqual(approval?.allowedDecisions, ["allow-once", "deny"]);
@@ -87,23 +92,78 @@ test("sending an email waits for the user's approval and names every recipient",
 
 test("an email is blocked when the prompt cannot show every recipient", async () => {
   const to = Array.from({ length: 40 }, (_, i) => `person${i}@example.com`).join(", ");
-  const params = { to, bcc: "hidden@example.com", subject: "Hi" };
-  const result = await load().hooks.before_tool_call({ toolName: "google_gmail_send", params });
+  const result = await load().before("google_gmail_send", { to, bcc: "hidden@example.com", subject: "Hi" });
   assert.equal(result.requireApproval, undefined);
   assert.equal(result.block, true);
   assert.match(result.blockReason, /41 recipients/);
 });
 
-test("reading email needs no approval", async () => {
-  const { hooks } = load();
-  assert.ok(hooks.before_tool_call, "the approval hook is registered");
-  assert.equal(await hooks.before_tool_call({ toolName: "google_gmail_read", params: {} }), undefined);
+test("reading needs no approval", async () => {
+  const { before } = load();
+  assert.ok(await before("google_gmail_send", { to: "a@example.com" }), "the approval hook is active");
+  for (const tool of ["google_gmail_read", "google_calendar_list_events"]) assert.equal(await before(tool), undefined);
 });
 
-test("confirmSend: false sends without a prompt, for agents that run unattended", () => {
-  assert.equal(load({ confirmSend: false }).hooks.before_tool_call, undefined);
-  const { gmail } = readJson("openclaw.plugin.json").configSchema.properties.services.properties;
+test("a new event waits for the user's approval and names every guest", async () => {
+  const { requireApproval } = await load().before("google_calendar_create_event", {
+    summary: "Planning",
+    start: "2027-01-04T10:00:00",
+    end: "2027-01-04T11:00:00",
+    attendees: ["a@example.com", "b@example.com"],
+    description: "x".repeat(600),
+  });
+  assert.equal(requireApproval.title, "Create calendar event");
+  assert.deepEqual(requireApproval.allowedDecisions, ["allow-once", "deny"]);
+  for (const part of ["Planning", "2027-01-04T10:00:00", "2027-01-04T11:00:00", "2 guests", "a@example.com", "b@example.com"]) {
+    assert.ok(requireApproval.description.includes(part), `${part} is missing from the prompt`);
+  }
+  assert.ok(requireApproval.description.length <= 512);
+});
+
+test("an event is blocked when the prompt cannot show every guest", async () => {
+  const attendees = Array.from({ length: 40 }, (_, i) => `person${i}@example.com`);
+  const result = await load().before("google_calendar_create_event", { summary: "All", start: "2027-01-04", attendees });
+  assert.equal(result.block, true);
+  assert.match(result.blockReason, /40 guests/);
+});
+
+test("changing and deleting an event wait for approval, and say which event", async () => {
+  const { before } = load();
+  const change = await before("google_calendar_update_event", { eventId: "ev-1", start: "2027-01-05T09:00:00" });
+  assert.equal(change.requireApproval.title, "Change calendar event");
+  assert.match(change.requireApproval.description, /ev-1.*2027-01-05T09:00:00/);
+  const deletion = await before("google_calendar_delete_event", { eventId: "ev-1" });
+  assert.equal(deletion.requireApproval.title, "Delete calendar event");
+  assert.match(deletion.requireApproval.description, /ev-1/);
+});
+
+test("the prompt shows the name and time of an event that Google knows", async () => {
+  const google = { request: async () => ({ data: { summary: "Team sync", start: { dateTime: "2027-01-04T10:00:00" } }, headers: {}, status: 200 }) };
+  assert.equal(await nameEvent(async () => createCalendarClient(google), "primary", "ev-1"), '"Team sync" (2027-01-04T10:00:00)');
+  const offline = async () => { throw new Error("offline"); };
+  assert.equal(await nameEvent(offline, "primary", "ev-1"), "the event with the ID ev-1");
+});
+
+test("an agent cannot approve a calendar change by itself", async () => {
+  const { tools, before } = load();
+  const changing = tools.filter((tool) => /calendar_(create|update|delete)/.test(tool.name));
+  assert.equal(changing.length, 3);
+  for (const tool of changing) assert.equal(tool.parameters.properties.confirmed, undefined);
+  const result = await before("google_calendar_delete_event", { eventId: "ev-1", confirmed: true });
+  assert.ok(result.requireApproval);
+});
+
+test("unattended agents can switch the prompts off, for each service", async () => {
+  const event = { eventId: "ev-1" };
+  const quietMail = load({ gmail: { confirmSend: false } });
+  assert.equal(await quietMail.before("google_gmail_send", { to: "a@example.com" }), undefined);
+  assert.ok(await quietMail.before("google_calendar_delete_event", event));
+  const quietCalendar = load({ calendar: { confirmWrites: false } });
+  assert.equal(await quietCalendar.before("google_calendar_delete_event", event), undefined);
+  assert.ok(await quietCalendar.before("google_gmail_send", { to: "a@example.com" }));
+  const { gmail, calendar } = readJson("openclaw.plugin.json").configSchema.properties.services.properties;
   assert.deepEqual(gmail.properties.confirmSend, { type: "boolean", default: true });
+  assert.deepEqual(calendar.properties.confirmWrites, { type: "boolean", default: true });
 });
 
 test("an attachment never replaces an existing file", async () => {
@@ -138,7 +198,7 @@ test("reading an email lists its attachments with their IDs", async () => {
 
 test("the manifest declares exactly the tools the plugin registers", () => {
   // OpenClaw rejects tools that the manifest does not declare (#4).
-  assert.deepEqual(load().tools.sort(), readJson("openclaw.plugin.json").contracts.tools.sort());
+  assert.deepEqual(load().tools.map((tool) => tool.name).sort(), readJson("openclaw.plugin.json").contracts.tools.sort());
 });
 
 test("the manifest and the package have the same version", () => {

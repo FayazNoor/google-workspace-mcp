@@ -73,6 +73,7 @@
             "properties": {
               "enabled": { "type": "boolean", "default": true },
               "readOnly": { "type": "boolean", "default": false },
+              "confirmWrites": { "type": "boolean", "default": true },
               "defaultCalendarId": { "type": "string", "default": "primary" },
               "defaultTimeZone": { "type": "string" },
               "upcomingWindowDays": { "type": "integer", "minimum": 1, "default": 7 }

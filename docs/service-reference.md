@@ -147,7 +147,7 @@ List upcoming events.
 
 ### `google_calendar_create_event`
 
-Create a calendar event. **Requires confirmation. Blocked in read-only mode.**
+Create a calendar event. **Asks for your approval each time. Blocked in read-only mode.**
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -158,15 +158,14 @@ Create a calendar event. **Requires confirmation. Blocked in read-only mode.**
 | `location` | string | No | Event location |
 | `description` | string | No | Event description |
 | `attendees` | string[] | No | Attendee emails |
-| `confirmed` | boolean | No | Set true after user confirms |
 
-**Confirmation flow:** First call without `confirmed` shows a preview. Second call with `confirmed: true` creates the event.
+OpenClaw shows you the event and all guests, and only you can answer. An event with more guests than the prompt can show (512 characters) is blocked. For an agent that runs unattended, set `services.calendar.confirmWrites` to `false`.
 
 ---
 
 ### `google_calendar_update_event`
 
-Update an existing event. **Requires confirmation. Blocked in read-only mode.**
+Update an existing event. **Asks for your approval each time. Blocked in read-only mode.**
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -177,18 +176,16 @@ Update an existing event. **Requires confirmation. Blocked in read-only mode.**
 | `timeZone` | string | No | IANA timezone |
 | `location` | string | No | New location |
 | `description` | string | No | New description |
-| `confirmed` | boolean | No | Set true after user confirms |
 
 ---
 
 ### `google_calendar_delete_event`
 
-Delete a calendar event. **Requires confirmation. Blocked in read-only mode.**
+Delete a calendar event. **Asks for your approval each time. Blocked in read-only mode.**
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `eventId` | string | Yes | Event ID to delete |
-| `confirmed` | boolean | No | Set true after user confirms |
 
 ---
 

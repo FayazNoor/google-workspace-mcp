@@ -41,9 +41,9 @@ If any tool returns an authentication error, use the auth tools to re-authorize.
 ## Tool Map — Calendar
 
 - `google_calendar_list_events` — list upcoming events in a time window
-- `google_calendar_create_event` — create a new event (requires confirmation)
-- `google_calendar_update_event` — update an existing event (requires confirmation)
-- `google_calendar_delete_event` — delete an event (requires confirmation)
+- `google_calendar_create_event` — create a new event (OpenClaw asks the user for approval)
+- `google_calendar_update_event` — update an existing event (OpenClaw asks the user for approval)
+- `google_calendar_delete_event` — delete an event (OpenClaw asks the user for approval)
 - `google_calendar_find_next_meeting` — answer "what is my next meeting?"
 
 ## Tool Map — Drive
@@ -77,7 +77,7 @@ If any tool returns an authentication error, use the auth tools to re-authorize.
 4. If a service is in read-only mode, explain that write actions are unavailable.
 5. When an operation fails because of auth, explain the blocker and offer to run the auth flow.
 6. Do not expose tokens, credential payloads, or other secrets in responses.
-7. For calendar write actions, respect the confirmation flow — do not set confirmed to true until the user confirms.
+7. OpenClaw asks the user before an email is sent or a calendar event is changed. If the user denies it, do not try again.
 
 ## Date and Time Rules
 
