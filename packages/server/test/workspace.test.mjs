@@ -95,11 +95,11 @@ test("an app without forms gets a draft instead of a sent email", async (t) => {
   assert.deepEqual(google.calls.map((one) => [one.id, one.path]), [["gmail.create_draft", "/mcp/v1self"]]);
 
   google.calls = [];
-  const byId = await call("run_write_function", { function: "gmail.send_message", arguments: email }, { forms: false });
+  const byId = await call("run_write_function", { function: "gmail.send_message", input: email }, { forms: false });
   assert.match(text(byId), /^Not sent\./);
-  const existing = await call("run_write_function", { function: "gmail.send_message", arguments: { draftId: "d1" } }, { forms: false });
+  const existing = await call("run_write_function", { function: "gmail.send_message", input: { draftId: "d1" } }, { forms: false });
   assert.equal(text(existing), "Not sent. This app cannot show Google's approval form. The draft is in Gmail, please send it there.");
-  const reply = await call("run_write_function", { function: "gmail.reply", arguments: {} }, { forms: false });
+  const reply = await call("run_write_function", { function: "gmail.reply", input: {} }, { forms: false });
   assert.equal(reply.result.isError, true);
   assert.match(text(reply), /gmail_draft/);
   assert.deepEqual(google.calls.map((one) => one.id), ["gmail.create_draft"]);
@@ -110,17 +110,17 @@ test("find_function names everything, and explains one function by its ID", asyn
   const { description } = (await workspace.tools()).find((tool) => tool.name === "find_function");
   assert.match(description, /gmail: .*search_threads/);
   assert.match(description, /gmail: .*trash_thread/);
-  const one = text(await call("find_function", { words: "gmail.trash_thread" }));
+  const one = text(await call("find_function", { query: "gmail.trash_thread" }));
   assert.match(one, /^gmail\.trash_thread \(changes something\)\nDoes trash_thread\.\nInput: \{/);
-  const several = text(await call("find_function", { words: "label" })).split("\n");
+  const several = text(await call("find_function", { query: "label" })).split("\n");
   assert.ok(several.length <= 6 && several.some((line) => line.startsWith("gmail.label_thread (changes something): ")));
-  assert.match(text(await call("find_function", { words: "xyzzy" })), /^Nothing fits/);
+  assert.match(text(await call("find_function", { query: "xyzzy" })), /^Nothing fits/);
 });
 
 test("any other function can be run by its ID", async (t) => {
   const { google, call } = await setUp(t);
-  await call("run_read_function", { function: "gmail.list_labels", arguments: { pageSize: 5 } });
-  await call("run_write_function", { function: "gmail.trash_thread", arguments: { threadId: "t1" } });
+  await call("run_read_function", { function: "gmail.list_labels", input: { pageSize: 5 } });
+  await call("run_write_function", { function: "gmail.trash_thread", input: { threadId: "t1" } });
   assert.deepEqual(google.calls.map((one) => [one.id, one.args]), [
     ["gmail.list_labels", { pageSize: 5 }],
     ["gmail.trash_thread", { threadId: "t1" }],
@@ -130,7 +130,7 @@ test("any other function can be run by its ID", async (t) => {
 test("the tool for reading never changes anything", async (t) => {
   const { google, call } = await setUp(t);
   await assert.rejects(
-    call("run_read_function", { function: "gmail.trash_thread", arguments: {} }),
+    call("run_read_function", { function: "gmail.trash_thread", input: {} }),
     says("gmail.trash_thread changes something. Use run_write_function."),
   );
   assert.equal(google.calls.length, 0);
@@ -138,7 +138,7 @@ test("the tool for reading never changes anything", async (t) => {
 
 test("an unknown function gets suggestions", async (t) => {
   const { call } = await setUp(t);
-  await assert.rejects(call("run_read_function", { function: "gmail.label", arguments: {} }), (error) => {
+  await assert.rejects(call("run_read_function", { function: "gmail.label", input: {} }), (error) => {
     return error instanceof UserError && /^There is no function gmail\.label\. Close: .*gmail\.label_thread/.test(error.message);
   });
 });
@@ -147,7 +147,7 @@ test("a change that is not allowed never reaches Google and says how to allow it
   const { google, call } = await setUp(t, { default: [], work: ["calendar"] });
   await assert.rejects(call("gmail_send", { to: ["a@x.com"], account: "default" }), says(`Changes in gmail are off for "default". Run: ${LOGIN} --write gmail`));
   await assert.rejects(
-    call("run_write_function", { function: "gmail.trash_thread", arguments: {}, account: "work" }),
+    call("run_write_function", { function: "gmail.trash_thread", input: {}, account: "work" }),
     says(`Changes in gmail are off for "work". Run: ${LOGIN} --write gmail --account work`),
   );
   assert.equal(google.calls.length, 0);
@@ -156,7 +156,7 @@ test("a change that is not allowed never reaches Google and says how to allow it
 test("a service that the account does not have says how to add it", async (t) => {
   const { call } = await setUp(t);
   await assert.rejects(
-    call("run_read_function", { function: "chat.list_messages", arguments: {} }),
+    call("run_read_function", { function: "chat.list_messages", input: {} }),
     says(`chat is not connected for "default". Run: ${LOGIN} --services chat`),
   );
 });
@@ -204,9 +204,9 @@ test("a prefix stands before every name, in the list, in calls and in hints", as
   const { call, workspace } = await setUp(t, undefined, { prefix: "google_" });
   const tools = await workspace.tools();
   assert.deepEqual(tools.map((tool) => tool.name).slice(0, 2), ["google_gmail_search", "google_gmail_read"]);
-  assert.match(tools.find((tool) => tool.name === "google_run_read_function").description, /See google_find_function\./);
+  assert.match(tools.find((tool) => tool.name === "google_run_read_function").description, /with google_find_function first\./);
   assert.equal(text(await call("google_gmail_search", { query: "x" })), '{"did":"gmail.search_threads"}');
-  const wrong = call("google_run_read_function", { function: "gmail.trash_thread", arguments: {} });
+  const wrong = call("google_run_read_function", { function: "gmail.trash_thread", input: {} });
   await assert.rejects(wrong, says("gmail.trash_thread changes something. Use google_run_write_function."));
 });
 
@@ -219,9 +219,9 @@ test("the settings of the app can turn off more than the account does", async (t
 
   await assert.rejects(call("calendar_create", {}), says("Changes in calendar are turned off in the settings of this app."));
   await assert.rejects(call("drive_read", { file_id: "f1" }), says("drive is turned off in the settings of this app."));
-  const direct = call("run_write_function", { function: "calendar.delete_event", arguments: {} });
+  const direct = call("run_write_function", { function: "calendar.delete_event", input: {} });
   await assert.rejects(direct, says("Changes in calendar are turned off in the settings of this app."));
-  const hidden = call("run_read_function", { function: "drive.search_files", arguments: {} });
+  const hidden = call("run_read_function", { function: "drive.search_files", input: {} });
   await assert.rejects(hidden, says("drive is turned off in the settings of this app."));
   assert.deepEqual(google.calls, []);
 });
@@ -231,4 +231,23 @@ test("an app can show the tools before anything is loaded", () => {
   assert.equal(names(() => true).length, 20);
   assert.ok(names(() => true).every((name) => name.startsWith("google_")));
   assert.ok(!names((_, writes) => !writes).includes("google_run_write_function"));
+});
+
+test("a clear name is explained at once, without a list to choose from", async (t) => {
+  const { call } = await setUp(t);
+  for (const query of ["complete_task", "tasks complete_task", "tasks.complete_task"]) {
+    assert.match(text(await call("find_function", { query })), /^tasks\.complete_task \(changes something\)\n.*\nInput: /, query);
+  }
+  const both = text(await call("find_function", { query: "read_doc update_doc" }));
+  for (const id of ["docs.read_doc", "docs.update_doc"]) assert.ok(both.includes(`${id} (`), id);
+  assert.doesNotMatch(both, /\nInput: /);
+});
+
+test("wrong names in the input are explained before Google is asked", async (t) => {
+  const { google, call } = await setUp(t);
+  const trash = (input) => call("run_write_function", { function: "gmail.trash_thread", input });
+  await assert.rejects(trash({ thread_id: "t1" }), says("Wrong input for gmail.trash_thread. Unknown: thread_id. Missing: threadId. It takes: threadId."));
+  await assert.rejects(trash({}), says("Wrong input for gmail.trash_thread. Missing: threadId. It takes: threadId."));
+  assert.deepEqual(google.calls, []);
+  assert.equal(text(await trash({ threadId: "t1" })), '{"did":"gmail.trash_thread"}');
 });

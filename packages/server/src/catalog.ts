@@ -28,7 +28,7 @@ export interface GoogleFunction {
 
 export interface Catalog {
   get(id: string): GoogleFunction | undefined;
-  /** The function with this exact ID, or the five that fit the words best. */
+  /** The one function that is named here, or the five that fit the words best. */
   find(words: string): GoogleFunction[];
   /** True if Google answered for this service, but without this function. */
   gone(id: string): boolean;
@@ -77,6 +77,9 @@ export async function loadCatalog(
     find(words) {
       const exact = byId.get(words.trim());
       if (exact) return [exact];
+      const given = new Set(words.split(/[\s,.]+/));
+      const named = functions.filter(({ name }) => given.has(name));
+      if (named.length === 1) return named;
       const wanted = words.toLowerCase().match(/[a-z0-9]+/g) ?? [];
       const score = ({ id, description }: GoogleFunction): number => {
         const parts = id.split(/[._]/);

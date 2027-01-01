@@ -32,7 +32,7 @@ beforeEach(() => {
 
 const manifest = JSON.parse(await readFile(new URL("../openclaw.plugin.json", import.meta.url), "utf8"));
 const EMAIL = { to: ["sara@example.com"], subject: "Invoice", body: "I will bring the signed copy." };
-const TRASH = { function: "gmail.trash_thread", arguments: { threadId: "t1" } };
+const TRASH = { function: "gmail.trash_thread", input: { threadId: "t1" } };
 const textOf = (result) => result.content.map((part) => part.text).join("");
 const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -251,7 +251,7 @@ test("the settings of 0.4.0 are still valid, and two of them still have an effec
   for (const name of ["gmail_send", "calendar_events", "drive_create", "contacts_search", "sheets_write"]) {
     assert.ok(!names().includes(`google_${name}`), name);
   }
-  const around = run("google_run_read_function", { function: "calendar.list_events", arguments: {} });
+  const around = run("google_run_read_function", { function: "calendar.list_events", input: {} });
   await assert.rejects(around, /calendar is turned off in the settings/);
   assert.equal(warnings.length, 1);
   assert.match(warnings[0], /credentialsPath.*services\.gmail\.confirmSend.*services\.calendar\.confirmWrites/);

@@ -7,6 +7,9 @@ import * as z from "zod";
 export const FUNCTIONS = JSON.parse(readFileSync(new URL("google-functions.json", import.meta.url), "utf8"));
 const SERVICE_OF = { ...Object.fromEntries(Object.keys(FUNCTIONS).map((name) => [`${name}mcp.googleapis.com`, name])), "people.googleapis.com": "people" };
 
+/** The input of one function. All others take everything. */
+const INPUTS = { "gmail.trash_thread": z.object({ threadId: z.string() }) };
+
 /** The form that Google sends before an email goes out. */
 export const FORM = {
   message: "**Invoice** \nTo: sara@example.com \nI will bring the signed copy.",
@@ -85,7 +88,7 @@ export function fakeGoogle() {
         destructiveHint: /trash|delete/.test(name),
         openWorldHint: /send/.test(name),
       };
-      server.registerTool(name, { description: `Does ${name}.`, inputSchema: z.looseObject({}), annotations }, async (args, ctx) => {
+      server.registerTool(name, { description: `Does ${name}.`, inputSchema: INPUTS[id] ?? z.looseObject({}), annotations }, async (args, ctx) => {
         const answer = ctx.mcpReq.inputResponses?.approval_choice;
         google.calls.push({ id, args, path, token, language, answer, state: ctx.mcpReq.requestState() });
         if (google.asks.has(id)) {

@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 import { listTools } from "../dist/workspace.js";
 
-const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+// Git on Windows gives the pages other line ends.
+const read = async (path) => (await readFile(new URL(path, import.meta.url), "utf8")).replaceAll("\r\n", "\n");
 const pkg = JSON.parse(await read("../package.json"));
 
 test("the README names exactly the tools that exist, and sorts them right", async () => {

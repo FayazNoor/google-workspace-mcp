@@ -48,6 +48,16 @@ const NO_FORMS = "This app cannot show Google's approval form";
 const result = (text: string, isError = false): Outcome => ({ kind: "result", result: textResult(text, isError) });
 const kindOf = (fn: GoogleFunction): string => (fn.writes ? "changes something" : "only reads");
 
+/** Agents guess names, such as thread_id for threadId. This tells them the right ones without asking Google. */
+function checkNames({ id, inputSchema }: GoogleFunction, input: Input): void {
+  const { properties = {}, required = [], additionalProperties } = inputSchema;
+  const unknown = additionalProperties ? [] : Object.keys(input).filter((name) => !Object.hasOwn(properties, name));
+  const missing = required.filter((name) => !Object.hasOwn(input, name));
+  if (unknown.length + missing.length === 0) return;
+  const parts = [["Unknown", unknown], ["Missing", missing], ["It takes", Object.keys(properties)]] as const;
+  throw new UserError(`Wrong input for ${id}.${parts.map(([what, names]) => (names.length > 0 ? ` ${what}: ${names.join(", ")}.` : "")).join("")}`);
+}
+
 const ALL = Object.keys(SERVICES) as Service[];
 const serviceOf = (id: string) => id.split(".")[0] as Service;
 
@@ -64,8 +74,8 @@ export function listTools(may: May, prefix = "", catalog?: Catalog): ToolSpec[] 
   const run = (writes: boolean): ToolSpec => ({
     name: writes ? "run_write_function" : "run_read_function",
     title: writes ? "Run a function that changes something" : "Run a function that reads",
-    description: `Run one of Google's other functions that ${writes ? "change something" : "only read"}. See ${prefix}find_function.`,
-    inputSchema: inputSchema({ function: fn, arguments: { type: "object" } }, ["function", "arguments"]),
+    description: `Run one of Google's other functions that ${writes ? "change something" : "only read"}. Look up its input with ${prefix}find_function first.`,
+    inputSchema: inputSchema({ function: fn, input: { type: "object" } }, ["function", "input"]),
     writes,
     annotations: writes ? { readOnlyHint: false, destructiveHint: true, openWorldHint: true } : READS,
   });
@@ -77,7 +87,7 @@ export function listTools(may: May, prefix = "", catalog?: Catalog): ToolSpec[] 
         "Show the input of any of Google's other functions, by its ID (service.name) or by words." +
         named("Only read", false) +
         named("Change something", true),
-      inputSchema: { type: "object", properties: { words: { type: "string" } }, required: ["words"], additionalProperties: false },
+      inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
       writes: false,
       annotations: READS,
     },
@@ -132,10 +142,17 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
     }
   };
 
-  const run = async (id: string, writes: boolean, args: Input, wanted: unknown, options: CallOptions): Promise<Outcome> => {
+  const run = async (
+    { id, writes }: { id: string; writes: boolean },
+    args: Input,
+    wanted: unknown,
+    options: CallOptions,
+    allowed = () => {},
+  ): Promise<Outcome> => {
     const [service, name] = id.split(".") as [Service, string];
     const account = await accounts.choose(wanted === undefined ? undefined : String(wanted), writes);
     check(account, service, writes);
+    allowed();
     const ask = (fn: string, input: Input) => google.call({ service, name: fn }, input, { ...options, account: account.name });
 
     if (!options.forms && id === "gmail.send_message") {
@@ -153,11 +170,11 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
     return ask(name, args);
   };
 
-  const explain = (catalog: Catalog, words: string): string => {
-    const found = catalog.find(words);
+  const explain = (catalog: Catalog, query: string): string => {
+    const found = catalog.find(query);
     const [first] = found;
     if (!first) return "Nothing fits. The description of this tool names every function.";
-    if (first.id === words.trim()) {
+    if (found.length === 1) {
       return `${first.id} (${kindOf(first)})\n${first.description}\nInput: ${JSON.stringify(first.inputSchema)}`;
     }
     const lines = found.map((fn) => `${fn.id} (${kindOf(fn)}): ${fn.description.split(/(?<=\.)\s/)[0]!.slice(0, 160)}`);
@@ -173,14 +190,14 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
     async call(fullName, { account, ...input }, options) {
       const name = fullName.startsWith(prefix) ? fullName.slice(prefix.length) : fullName;
       const tool = EVERYDAY.find((one) => one.name === name);
-      if (tool) return run(tool.id, tool.writes, tool.args(input), account, options);
+      if (tool) return run(tool, tool.args(input), account, options);
 
       const { all, may, catalog } = await current();
       if (name === "accounts") {
         if (all.length === 0) throw new UserError(`Not signed in yet. Run: ${COMMAND} login`);
         return result(all.map(describeAccount).join("\n"));
       }
-      if (name === "find_function") return result(explain(catalog, String(input.words)));
+      if (name === "find_function") return result(explain(catalog, String(input.query)));
       if (name !== "run_read_function" && name !== "run_write_function") throw new UserError(`There is no tool ${fullName}.`);
 
       const id = String(input.function);
@@ -196,7 +213,8 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
       if (fn.writes && name === "run_read_function") {
         throw new UserError(`${id} changes something. Use ${prefix}run_write_function.`);
       }
-      return run(id, fn.writes, (input.arguments ?? {}) as Input, account, options);
+      const given = (input.input ?? {}) as Input;
+      return run(fn, given, account, options, () => checkNames(fn, given));
     },
 
     close: () => google.close(),
