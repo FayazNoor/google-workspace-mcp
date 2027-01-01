@@ -79,7 +79,7 @@ Reading and changing are separate tools. So you can tell your app "always allow"
 
 | Your app | What happens when the agent sends an email |
 |---|---|
-| Can show forms, such as Claude Code | Google's question appears, and you decide |
+| Can show forms, such as Claude Code in the terminal | Google's question appears, and you decide |
 | OpenClaw with the plugin | Google's question appears in your chat |
 | Cannot show forms | The agent saves a draft, and you send it from Gmail |
 
@@ -129,4 +129,4 @@ npm test
 
 Found a problem, or missing something? [Open an issue](https://github.com/FayazNoor/openclaw-google-workspace/issues). The token counts come from the tokenizer of Qwen 3.5, measured on 1 January 2027.
 
-[MIT](https://github.com/FayazNoor/openclaw-google-workspace/blob/main/LICENSE) © Fayaz Noor. This project is not affiliated with Google.
+[MIT](https://github.com/FayazNoor/openclaw-google-workspace/blob/main/LICENSE). This project is not affiliated with Google.

@@ -117,6 +117,25 @@ test("a very long answer is cut, and says so", async (t) => {
   assert.ok(answer.endsWith("x\n[Cut after 80,000 characters. Ask for a smaller part.]"));
 });
 
+test("the line breaks and indents of Google's answers are left out, and nothing else changes", async (t) => {
+  const { google, call } = await setUp(t);
+  const data = { subject: 'Say "hi"  to\n  Sara', size: 1, rows: [["a  b", 2.5, null, true]], path: "C:\\new folder\\" };
+  const answerWith = (text) => (google.answers["gmail.search_threads"] = { content: [{ type: "text", text }] });
+  answerWith(JSON.stringify(data, null, 2));
+  assert.equal(text(await call(SEARCH)), JSON.stringify(data));
+  // Long numbers would change if the program read them.
+  answerWith('{\n  "id": 12345678901234567890\n}\n');
+  assert.equal(text(await call(SEARCH)), '{"id":12345678901234567890}');
+  // Too much for the search. Then the answer stays as it is, and is only cut.
+  answerWith(JSON.stringify({ body: "\n".repeat(5_000_000) }, null, 2));
+  assert.match(text(await call(SEARCH)), /^\{\n  "body": ".*\[Cut after 80,000 characters/s);
+  // Text that is not data stays as it is.
+  for (const other of ["Two  lines\n  of text", '{ "broken": ', "  12  apples"]) {
+    answerWith(other);
+    assert.equal(text(await call(SEARCH)), other);
+  }
+});
+
 test("the same data is not handed on twice", async (t) => {
   const { google, call } = await setUp(t);
   google.answers["gmail.search_threads"] = { content: [{ type: "text", text: "{}" }], structuredContent: { a: 1 } };

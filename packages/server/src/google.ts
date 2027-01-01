@@ -49,6 +49,18 @@ function messageForUser(error: unknown): UserError | undefined {
   return undefined;
 }
 
+/** Google's data comes with line breaks and indents. Without them an agent reads a third less. */
+function compact(text: string): string {
+  try {
+    JSON.parse(text);
+    // Only what stands between the strings goes. Writing the parsed data again would change long numbers.
+    return text.replace(/("[^"\\]*(?:\\.[^"\\]*)*")|\s+/g, "$1");
+  } catch {
+    // Not data, or too much of it for this search.
+    return text;
+  }
+}
+
 /** Google sends the same data as text and as an object. One of them is enough. */
 function tidy({ content, structuredContent, isError }: CallToolResult): CallToolResult {
   let room = LONGEST_ANSWER;
@@ -56,8 +68,9 @@ function tidy({ content, structuredContent, isError }: CallToolResult): CallTool
   const short = parts.flatMap((part): CallToolResult["content"] => {
     if (part.type !== "text") return [part];
     if (room <= 0) return [];
-    const text = part.text.slice(0, room);
-    room -= part.text.length;
+    const whole = compact(part.text);
+    const text = whole.slice(0, room);
+    room -= whole.length;
     const note = room < 0 ? "\n[Cut after 80,000 characters. Ask for a smaller part.]" : "";
     return [{ type: "text", text: text + note }];
   });
