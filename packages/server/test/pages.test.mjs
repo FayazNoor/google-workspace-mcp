@@ -32,10 +32,13 @@ test("the entry for the MCP registry fits the package", async () => {
   assert.ok(entry.description.length <= 100, `${entry.description.length} characters`);
 });
 
-test("the plugin needs this version of the program, and its manifest has its own version", async () => {
+test("the plugin accepts this version of the program, and its manifest has its own version", async () => {
   const plugin = JSON.parse(await read("../../openclaw/package.json"));
   const manifest = JSON.parse(await read("../../openclaw/openclaw.plugin.json"));
-  assert.equal(plugin.dependencies[pkg.name], `^${pkg.version}`);
+  const [major, ...rest] = pkg.version.split(".").map(Number);
+  const [, oldMajor, ...oldest] = plugin.dependencies[pkg.name].match(/^\^(\d+)\.(\d+)\.(\d+)$/).map(Number);
+  assert.equal(oldMajor, major);
+  assert.ok(oldest[0] < rest[0] || (oldest[0] === rest[0] && oldest[1] <= rest[1]));
   assert.equal(manifest.version, plugin.version);
 });
 

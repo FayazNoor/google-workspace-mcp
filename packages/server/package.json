@@ -1,6 +1,6 @@
 {
   "name": "@fayaznoor/google-workspace-mcp",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "mcpName": "io.github.FayazNoor/google-workspace-mcp",
   "description": "Google Workspace for AI agents: Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts through Google's own MCP servers, with a short tool list and several accounts.",
   "type": "module",

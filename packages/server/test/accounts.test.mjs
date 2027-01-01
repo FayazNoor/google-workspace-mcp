@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, open, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -106,6 +106,23 @@ test("two programs that renew at the same time leave a valid file", async () => 
   assert.deepEqual(tokens.sort(), ["access-1", "access-2"]);
   assert.equal((await read("work")).tokens.refresh, "refresh-0");
   assert.deepEqual(await readdir(join(dir, "accounts")), ["work.json"]);
+});
+
+test("a renewed sign-in works even if it cannot be saved", async () => {
+  const { dir, store, read } = await signedIn(account("work", 0));
+  const folder = join(dir, "accounts");
+  // Windows does not replace a file that is open. Elsewhere a folder without the right to write stops it.
+  const held = await open(join(folder, "work.json"));
+  await chmod(folder, 0o500);
+  try {
+    assert.equal(await store.accessToken("work"), "access-1");
+    assert.equal((await read("work")).tokens.access, "saved");
+  } finally {
+    await chmod(folder, 0o700);
+    await held.close();
+  }
+  assert.equal(await store.accessToken("work"), "access-2");
+  assert.equal((await read("work")).tokens.access, "access-2");
 });
 
 test("a sign-in that Google has ended says how to sign in again", async () => {
