@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { openAccounts, UserError } from "../dist/accounts.js";
 import { fakeGoogle } from "./fake-google.mjs";
@@ -112,7 +113,11 @@ test("an account can be used while other programs save it", async () => {
   const { dir, store } = await signedIn(account("work"));
   let saving = true;
   const use = async () => {
-    while (saving) assert.equal((await openAccounts(dir).choose("work", false)).name, "work");
+    while (saving) {
+      assert.equal((await openAccounts(dir).choose("work", false)).name, "work");
+      // Windows replaces a file only while nobody has it open.
+      await sleep(1);
+    }
   };
   const save = async () => {
     try {
@@ -121,7 +126,7 @@ test("an account can be used while other programs save it", async () => {
       saving = false;
     }
   };
-  await Promise.all([save(), use(), use(), use()]);
+  await Promise.all([save(), ...Array.from({ length: 8 }, use)]);
 });
 
 test("a sign-in that Google has ended says how to sign in again", async () => {
