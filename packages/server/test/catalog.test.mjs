@@ -75,6 +75,22 @@ test("without an answer, an older list is used for 30 days at most", async () =>
   assert.equal((await load()).get("gmail.send_message"), undefined);
 });
 
+test("the functions are there even if the list cannot be saved", async () => {
+  const { dir, state } = await setUp();
+  // A file stands where the folder should be.
+  await writeFile(join(dir, "blocked"), "");
+  const catalog = await loadCatalog(join(dir, "blocked"), ["gmail"], async () => tools("gmail"), () => state.time);
+  assert.ok(catalog.get("gmail.search_threads"));
+});
+
+test("a file of another kind is replaced", async () => {
+  for (const content of ["null", "[]", '{"gmail":{"at":9e15,"tools":"x"}}', '{"gmail":5}']) {
+    const { dir, load } = await setUp();
+    await writeFile(join(dir, "functions.json"), content);
+    assert.ok((await load(["gmail"])).get("gmail.search_threads"), content);
+  }
+});
+
 test("a damaged file is replaced", async () => {
   const { dir, load } = await setUp();
   await writeFile(join(dir, "functions.json"), "{");
@@ -115,18 +131,46 @@ test("the exact ID finds only this function, and nonsense finds nothing", async 
   assert.deepEqual(catalog.find("xyzzy"), []);
 });
 
-test("a server of Google that does not answer holds up the start for five seconds at most", { timeout: 5_000 }, async (t) => {
+test("a server of Google that does not answer costs five seconds once, and is then left alone for ten minutes", { timeout: 5_000 }, async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { dir } = await setUp();
-  const asked = Promise.withResolvers();
-  const loading = loadCatalog(dir, ["gmail", "calendar"], async (service) => {
-    if (service === "calendar") return tools(service);
-    asked.resolve();
-    return new Promise(() => {});
-  });
+  const { dir, state } = await setUp();
+  let asked = Promise.withResolvers();
+  const start = () =>
+    loadCatalog(dir, ["gmail", "calendar"], async (service) => {
+      if (service === "calendar") return tools(service);
+      asked.resolve();
+      return new Promise(() => {});
+    }, () => state.time);
+
+  const first = start();
   await asked.promise;
   t.mock.timers.tick(5_000);
-  const catalog = await loading;
+  const catalog = await first;
   assert.equal(catalog.get("gmail.search_threads"), undefined);
   assert.ok(catalog.get("calendar.list_events"));
+  // The list of Gmail is missing. That does not mean that Google has removed its functions.
+  assert.equal(catalog.gone("gmail.search_threads"), false);
+
+  // The next start does not wait, and would hang here if it did.
+  state.time += 9 * 60_000;
+  assert.ok((await start()).get("calendar.list_events"));
+
+  state.time += 60_000;
+  asked = Promise.withResolvers();
+  const later = start();
+  await asked.promise;
+  t.mock.timers.tick(5_000);
+  await later;
+});
+
+test("an older list survives a server that does not answer", { timeout: 5_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { dir, state, load } = await setUp();
+  await load(["gmail"]);
+  state.time += 2 * DAY;
+  const asked = Promise.withResolvers();
+  const hanging = loadCatalog(dir, ["gmail"], () => (asked.resolve(), new Promise(() => {})), () => state.time);
+  await asked.promise;
+  t.mock.timers.tick(5_000);
+  assert.ok((await hanging).get("gmail.search_threads"));
 });

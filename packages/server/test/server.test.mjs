@@ -129,6 +129,17 @@ test("stdout holds protocol messages only, also while nobody is signed in, and t
   assert.equal((await lines.next()).done, true);
 });
 
+test("the program ends with the app, even if a connection to Google hangs", { timeout: 20_000 }, async (t) => {
+  const { env } = await prepare({ google: { hangs: true } });
+  const child = spawn(process.execPath, ARGS, { env });
+  t.after(() => child.kill());
+  child.stdin.end(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" })}\n`);
+  const before = Date.now();
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0);
+  assert.ok(Date.now() - before < 5_000);
+});
+
 test("nothing of an email stays on the computer", { timeout: 20_000 }, async (t) => {
   const email = { content: [{ type: "text", text: "From: omar@example.com. The code word is Karakoram." }] };
   const { use, home, close } = await openApp(t, { answer: choose("ALLOW_ONCE"), google: { answers: { "gmail.get_thread": email } } });

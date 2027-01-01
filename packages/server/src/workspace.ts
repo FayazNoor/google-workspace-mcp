@@ -1,6 +1,6 @@
 /** Puts the parts together. The MCP server and the OpenClaw plugin both build on this. */
 
-import { type Account, COMMAND, DEFAULT_DIR, describeAccount, openAccounts, UserError } from "./accounts.js";
+import { type Account, COMMAND, DEFAULT_DIR, openAccounts, UserError } from "./accounts.js";
 import { type Catalog, type GoogleFunction, loadCatalog } from "./catalog.js";
 import { type Answer, openGoogle, type Outcome, textResult } from "./google.js";
 import { type Service, SERVICES, USUAL } from "./services.js";
@@ -35,7 +35,7 @@ export interface Workspace {
   /** The tools for the accounts that are signed in now. */
   tools(): Promise<ToolSpec[]>;
   call(name: string, input: Input, options: CallOptions): Promise<Outcome>;
-  close(): Promise<void>;
+  close(): void;
 }
 
 /** For the agent. The last two follow Google's advice: agents tend to avoid sending, or to try another way after a no. */
@@ -121,10 +121,9 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
         : !writes && USUAL.includes(service));
     const services = ALL.filter((service) => may(service, false));
     const key = services.join();
-    const catalog =
-      loading.get(key) ?? loadCatalog(dir, services, google.list).finally(() => loading.delete(key));
+    const catalog = loading.get(key) ?? loadCatalog(dir, services, google.list).finally(() => loading.delete(key));
     loading.set(key, catalog);
-    return { all, may, catalog: await catalog };
+    return { may, catalog: await catalog };
   };
 
   const check = (account: Account, service: Service, writes: boolean): void => {
@@ -192,11 +191,8 @@ export async function openWorkspace(options: Options = {}): Promise<Workspace> {
       const tool = EVERYDAY.find((one) => one.name === name);
       if (tool) return run(tool, tool.args(input), account, options);
 
-      const { all, may, catalog } = await current();
-      if (name === "accounts") {
-        if (all.length === 0) throw new UserError(`Not signed in yet. Run: ${COMMAND} login`);
-        return result(all.map(describeAccount).join("\n"));
-      }
+      if (name === "accounts") return result((await accounts.overview()).join("\n"));
+      const { may, catalog } = await current();
       if (name === "find_function") return result(explain(catalog, String(input.query)));
       if (name !== "run_read_function" && name !== "run_write_function") throw new UserError(`There is no tool ${fullName}.`);
 

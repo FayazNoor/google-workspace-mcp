@@ -138,8 +138,11 @@ test("the line breaks and indents of Google's answers are left out, and nothing 
 
 test("the same data is not handed on twice", async (t) => {
   const { google, call } = await setUp(t);
-  google.answers["gmail.search_threads"] = { content: [{ type: "text", text: "{}" }], structuredContent: { a: 1 } };
-  assert.deepEqual((await call(SEARCH)).result, { content: [{ type: "text", text: "{}" }] });
+  google.answers["gmail.search_threads"] = { content: [{ type: "text", text: '{ "a": 1 }' }], structuredContent: { a: 1 } };
+  assert.deepEqual((await call(SEARCH)).result, { content: [{ type: "text", text: '{"a":1}' }] });
+  // Not the same: then both count.
+  google.answers["gmail.search_threads"] = { content: [{ type: "text", text: "1 email" }], structuredContent: { a: 1 } };
+  assert.deepEqual((await call(SEARCH)).result.content.map((part) => part.text), ["1 email", '{"a":1}']);
   google.answers["gmail.search_threads"] = { content: [], structuredContent: { a: 1 } };
   assert.equal(text(await call(SEARCH)), '{"a":1}');
 });

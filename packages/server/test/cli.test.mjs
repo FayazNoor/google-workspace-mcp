@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -96,4 +96,26 @@ test("signing in again keeps the rights and adds the new ones", () => {
 test("contacts can only be read", () => {
   assert.throws(() => rightsFor({ write: "people" }, undefined), { message: "people can only be read." });
   assert.throws(() => rightsFor({ services: "constructor" }, undefined), /Unknown service: constructor/);
+});
+
+test("login needs a person in a terminal, and tells an agent what to do", async () => {
+  const { status, stdout, stderr } = run(await newFolder(), "login", "--write", "gmail,calendar");
+  assert.equal(status, 1);
+  assert.equal(stdout, "");
+  assert.equal(stderr, "Signing in needs a person in a terminal. An agent asks its user to run: npx -y @fayaznoor/google-workspace-mcp login --write gmail,calendar");
+});
+
+test("login checks the account name before anything else", async () => {
+  const { status, stderr } = run(await newFolder(), "login", "--account", "my work");
+  assert.equal(status, 1);
+  assert.equal(stderr, "Use letters, numbers, - and _ for the account name.");
+});
+
+test("accounts names a damaged file and still lists the others", async () => {
+  const dir = await newFolder();
+  await openAccounts(dir).save(saved("default", ["gmail"], []));
+  await writeFile(join(dir, "accounts", "work.json"), "{}");
+  const { status, stdout } = run(dir, "accounts");
+  assert.equal(status, 0);
+  assert.match(stdout, /^default: reads gmail; changes nothing\nwork: The sign-in file .* is damaged/);
 });

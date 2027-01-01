@@ -1,5 +1,7 @@
 /** Calls Google's MCP servers. If Google asks for approval, its form is handed on, never answered here. */
 
+import { isDeepStrictEqual } from "node:util";
+
 import { type CallToolResult, Client, type InputRequests, StreamableHTTPClientTransport, type Tool } from "@modelcontextprotocol/client";
 
 import { type Accounts, UserError, VERSION } from "./accounts.js";
@@ -36,7 +38,7 @@ export interface Google {
   call(fn: { service: Service; name: string }, args: Record<string, unknown>, options: CallOptions): Promise<Outcome>;
   /** Google's functions of one service. This needs no sign-in. */
   list(service: Service): Promise<Tool[]>;
-  close(): Promise<void>;
+  close(): void;
 }
 
 export function textResult(text: string, isError = false): CallToolResult {
@@ -61,10 +63,19 @@ function compact(text: string): string {
   }
 }
 
+function holds(text: string, data: unknown): boolean {
+  try {
+    return isDeepStrictEqual(JSON.parse(text), data);
+  } catch {
+    return false;
+  }
+}
+
 /** Google sends the same data as text and as an object. One of them is enough. */
 function tidy({ content, structuredContent, isError }: CallToolResult): CallToolResult {
   let room = LONGEST_ANSWER;
-  const parts = content.length > 0 || !structuredContent ? content : textResult(JSON.stringify(structuredContent)).content;
+  const complete = !structuredContent || content.some((part) => part.type === "text" && holds(part.text, structuredContent));
+  const parts = complete ? content : [...content, ...textResult(JSON.stringify(structuredContent)).content];
   const short = parts.flatMap((part): CallToolResult["content"] => {
     if (part.type !== "text") return [part];
     if (room <= 0) return [];
@@ -153,10 +164,10 @@ export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Goog
       return tools;
     },
 
-    async close() {
-      const open = await Promise.allSettled(clients.values());
+    close() {
+      // It does not wait, because a connection that is still being opened may never come.
+      for (const one of clients.values()) void one.then((client) => client.close()).catch(() => {});
       clients.clear();
-      await Promise.all(open.map((one) => (one.status === "fulfilled" ? one.value.close() : undefined)));
     },
   };
 }

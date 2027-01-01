@@ -35,7 +35,12 @@ export const describeAccount = ({ name, read, write }: Account): string =>
   `${name}: reads ${read.join(", ")}; changes ${write.join(", ") || "nothing"}`;
 
 export interface Accounts {
+  /** All accounts whose file can be read. */
   list(): Promise<Account[]>;
+  /** One line for each account, also for a damaged one. */
+  overview(): Promise<string[]>;
+  /** Undefined if there is none with this name, or if its file is damaged. */
+  find(name: string): Promise<Account | undefined>;
   /** Picks an account. With several accounts, a change needs its name. */
   choose(name: string | undefined, change: boolean): Promise<Account>;
   save(account: Account): Promise<void>;
@@ -58,12 +63,17 @@ export interface TokenAnswer {
 }
 
 export async function requestToken(http: typeof fetch, form: Record<string, string>): Promise<TokenAnswer> {
-  const response = await http(TOKEN_URL, {
-    method: "POST",
-    body: new URLSearchParams(form),
-    signal: AbortSignal.timeout(20_000),
-  });
-  return (await response.json()) as TokenAnswer;
+  try {
+    const response = await http(TOKEN_URL, {
+      method: "POST",
+      body: new URLSearchParams(form),
+      signal: AbortSignal.timeout(20_000),
+    });
+    return (await response.json()) as TokenAnswer;
+  } catch {
+    // No connection, or another page answers, such as the login of a hotel network.
+    throw new UserError("Google's sign-in service did not answer. Check the internet connection, then try again.");
+  }
 }
 
 export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts {
@@ -79,10 +89,18 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
     const file = fileOf(name);
     const text = await readFile(file, "utf8");
     try {
-      return JSON.parse(text) as Account;
+      const account = JSON.parse(text) as Account;
+      const complete = account.client.id && account.tokens.refresh && Array.isArray(account.read) && Array.isArray(account.write);
+      if (complete) return account;
     } catch {
-      throw new UserError(`The sign-in file ${file} is damaged. Delete it and sign in again.`);
+      // Not JSON, or something is missing in it.
     }
+    throw new UserError(`The sign-in file ${file} is damaged. Delete it and sign in again.`);
+  };
+
+  const find = async (name: string): Promise<Account | undefined> => {
+    fileOf(name);
+    return load(name).catch(() => undefined);
   };
 
   const names = async (): Promise<string[]> => {
@@ -90,8 +108,15 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
       if (error.code === "ENOENT") return [];
       throw error;
     });
-    const found = files.filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -".json".length));
+    // Other files can lie here too, such as "default copy.json".
+    const found = files.flatMap((file) => file.match(/^([\w-]+)\.json$/)?.[1] ?? []);
     return found.sort((a, b) => Number(b === "default") - Number(a === "default") || a.localeCompare(b));
+  };
+
+  const someNames = async (): Promise<string[]> => {
+    const all = await names();
+    if (all.length === 0) throw new UserError(`Not signed in yet. Run: ${COMMAND} login`);
+    return all;
   };
 
   const save = async (account: Account): Promise<void> => writePrivate(fileOf(account.name), account);
@@ -113,25 +138,34 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
     if (!answer.access_token) {
       throw new UserError(`Google did not renew the sign-in: ${answer.error_description ?? answer.error ?? "no reason given"}`);
     }
-    await save({
-      ...account,
-      tokens: {
-        access: answer.access_token,
-        refresh: answer.refresh_token ?? account.tokens.refresh,
-        expiresAt: Date.now() + (answer.expires_in ?? 0) * 1000,
-      },
-    });
+    // The user may have signed out or in again in the meantime. That must stay as it is.
+    const now = await find(name);
+    if (now?.tokens.refresh === account.tokens.refresh) {
+      await save({
+        ...now,
+        tokens: {
+          access: answer.access_token,
+          refresh: answer.refresh_token ?? account.tokens.refresh,
+          expiresAt: Date.now() + (answer.expires_in ?? 0) * 1000,
+        },
+      });
+    }
     return answer.access_token;
   };
 
   return {
     save,
     ended,
-    list: async () => Promise.all((await names()).map(load)),
+    find,
+    list: async () => (await Promise.all((await names()).map(find))).filter((account) => account !== undefined),
+
+    async overview() {
+      const all = await someNames();
+      return Promise.all(all.map((name) => load(name).then(describeAccount, (error: Error) => `${name}: ${error.message}`)));
+    },
 
     async choose(name, change) {
-      const all = await names();
-      if (all.length === 0) throw new UserError(`Not signed in yet. Run: ${COMMAND} login`);
+      const all = await someNames();
       const which = `Which account: ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format(all)}?`;
       if (name !== undefined) {
         if (!all.includes(name)) throw new UserError(`There is no account "${name}". ${which}`);

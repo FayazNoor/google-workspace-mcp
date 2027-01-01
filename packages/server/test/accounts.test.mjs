@@ -16,7 +16,8 @@ const account = (name, expiresIn = HOUR) => ({
   write: [],
   tokens: { access: "saved", refresh: "refresh-0", expiresAt: Date.now() + expiresIn },
 });
-const says = (message) => (error) => error instanceof UserError && error.message === message;
+const says = (message) => (error) =>
+  error instanceof UserError && (message instanceof RegExp ? message.test(error.message) : error.message === message);
 
 async function signedIn(...accounts) {
   const dir = await newFolder();
@@ -133,4 +134,61 @@ test("a damaged file is named in the message", async () => {
   const { dir, store } = await signedIn(account("work"));
   await writeFile(join(dir, "accounts", "work.json"), "{");
   await assert.rejects(store.choose("work", false), (error) => error instanceof UserError && /work\.json/.test(error.message));
+});
+
+test("one damaged file does not stop the other accounts", async () => {
+  for (const damage of ["{", "{}", "null", '{"name":"work","read":["gmail"]}']) {
+    const { dir, store } = await signedIn(account("default"), account("work"));
+    await writeFile(join(dir, "accounts", "work.json"), damage);
+    await writeFile(join(dir, "accounts", "default copy.json"), "");
+    assert.deepEqual((await store.list()).map(({ name }) => name), ["default"], damage);
+    const [first, second] = await store.overview();
+    assert.match(first, /^default: reads /);
+    assert.match(second, /^work: The sign-in file .*work\.json is damaged\. Delete it and sign in again\.$/, damage);
+    assert.equal((await store.choose("default", true)).name, "default");
+    await assert.rejects(store.choose("work", false), says(/work\.json is damaged/));
+  }
+});
+
+test("signing out while the sign-in is renewed does not bring the file back", async () => {
+  const { dir, google, store } = await signedIn({ ...account("work"), tokens: { access: "old", refresh: "refresh-0", expiresAt: 0 } });
+  const answer = google.fetch;
+  const during = openAccounts(dir, async (input, init) => {
+    if (String(input).endsWith("/token")) await store.remove("work");
+    return answer(input, init);
+  });
+  assert.match(await during.accessToken("work"), /^access-/);
+  assert.deepEqual(await store.list(), []);
+});
+
+test("signing in again while the old sign-in is renewed keeps the new one", async () => {
+  const { dir, google, store, read } = await signedIn({ ...account("work"), tokens: { access: "old", refresh: "refresh-0", expiresAt: 0 } });
+  const fresh = { ...account("work"), write: ["gmail", "calendar"], tokens: { access: "new", refresh: "refresh-9", expiresAt: 5 } };
+  const answer = google.fetch;
+  const during = openAccounts(dir, async (input, init) => {
+    if (String(input).endsWith("/token")) await store.save(fresh);
+    return answer(input, init);
+  });
+  await during.accessToken("work");
+  assert.deepEqual(await read("work"), fresh);
+});
+
+test("a wrong answer instead of Google's, as in a hotel network, is explained", async () => {
+  const { dir } = await signedIn({ ...account("work"), tokens: { access: "old", refresh: "refresh-0", expiresAt: 0 } });
+  const page = async () => new Response("<!DOCTYPE html><title>Log in to the WiFi</title>");
+  const offline = async () => {
+    throw new TypeError("fetch failed");
+  };
+  for (const http of [page, offline]) {
+    await assert.rejects(openAccounts(dir, http).accessToken("work"), says(/^Google's sign-in service did not answer\. Check the internet connection/));
+  }
+});
+
+test("finding an account checks its name and does not stumble over a damaged file", async () => {
+  const { dir, store } = await signedIn(account("work"));
+  assert.equal((await store.find("work")).name, "work");
+  assert.equal(await store.find("other"), undefined);
+  await assert.rejects(store.find("my work"), says(/letters, numbers/));
+  await writeFile(join(dir, "accounts", "work.json"), "{");
+  assert.equal(await store.find("work"), undefined);
 });

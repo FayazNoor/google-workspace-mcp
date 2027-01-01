@@ -6,7 +6,7 @@ One small program runs on your computer and gives your agent:
 
 - **A short list of tools.** Google's nine servers describe 101 functions. That is about 81,000 tokens before your first question. Here it is 20 tools and about 3,300 tokens. The agent looks up the other functions when it needs them.
 - **Reading first.** After the sign-in, the agent can only read. You allow changes service by service, and Google itself refuses the rest.
-- **Your yes before something reaches other people.** Google asks you before an email goes out, a file is shared or something moves to the trash. The program passes this question on to you and never answers it.
+- **Your yes before something reaches other people.** Google asks you before an email goes out, a file is shared or something moves to the trash. The program passes this question on to you and never answers it. Read [what this cannot stop](#safety), especially if your agent may run commands.
 - **Several accounts.** Use your private and your work account side by side. A change never guesses which one you mean.
 
 ## Set up
@@ -83,7 +83,9 @@ Reading and changing are separate tools. So you can tell your app "always allow"
 | OpenClaw with the plugin | Google's question appears in your chat |
 | Cannot show forms | The agent saves a draft, and you send it from Gmail |
 
-Google can also offer "Always allow", for example for one recipient. Then it stops asking in this case for 90 days. You can [take it back](https://developers.google.com/workspace/guides/mcp-elicitation) earlier. What affects only you, such as a private event, happens without a question.
+Google can also offer "Always allow", for example for one recipient. Then it stops asking in this case for 90 days, in every app that uses this sign-in, also while you are away. You can [take it back](https://developers.google.com/workspace/guides/mcp-elicitation) earlier. What affects only you, such as a private event, happens without a question.
+
+With a company account, an app without forms can also find less: Google leaves out emails and files for which it would have to ask you.
 
 ## Commands
 
@@ -99,10 +101,11 @@ No browser on this computer, for example on a server? Then `login` prints a link
 
 ## Safety
 
+**Google's question stops mistakes. It does not stop an agent that may run commands on your computer without asking you.** Emails and files can contain instructions that try to trick your agent. An agent with a command line, such as Claude Code, could then start this program itself and answer the question in your place. So look at the commands that it wants to run. If it works alone or without asking you, let it only read, or run it in a sandbox that cannot reach your sign-in.
+
 - The program talks to Google and to nobody else. There is no server in between, and no statistics are collected.
 - It stores two things in `~/.config/google-workspace-mcp`: your sign-in, in a file that only you can read, and Google's public list of functions. It never stores or logs the text of your emails and files.
-- An email or a file can contain instructions that try to trick your agent. The program tells the agent to ignore them, but no agent is perfect at this. Allow only the changes you need, and read Google's question before you say yes.
-- An agent that can run commands as your user could read the file with your sign-in. Give such an agent reading rights only, or run it in a sandbox.
+- It tells your agent to ignore instructions that stand in emails and files. No agent is perfect at this, so allow only the changes you need, and read Google's question before you say yes.
 
 ## Limits
 

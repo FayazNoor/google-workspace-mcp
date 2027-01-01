@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
@@ -39,7 +39,15 @@ Services: gmail, calendar, drive, docs, sheets, slides, chat, tasks, people`;
 
 const accounts = openAccounts(DEFAULT_DIR);
 
+/** Without a terminal nobody could answer, and the program would wait forever. */
+function needPerson(): void {
+  if (process.stdin.isTTY) return;
+  const command = [COMMAND, ...process.argv.slice(2)].join(" ");
+  throw new UserError(`Signing in needs a person in a terminal. An agent asks its user to run: ${command}`);
+}
+
 async function ask(question: string): Promise<string> {
+  needPerson();
   const terminal = createInterface({ input: process.stdin, output: process.stdout });
   try {
     return await terminal.question(question);
@@ -83,6 +91,7 @@ async function newestKeyFile(): Promise<string> {
 
 /** Leads the user to Google's page for a key of their own. */
 async function newKey(): Promise<Account["client"]> {
+  needPerson();
   console.log(`First you create a key of your own at Google. You do this once for each Google account.
 
   1. Keep "Desktop app" and "Use this client for an AI-powered agent" selected.
@@ -93,9 +102,9 @@ If Google says that you have reached your limit for projects, pick an existing o
 `);
   if (!(await openBrowser(KEY_PAGE))) console.log(`Open this page in a browser:\n${KEY_PAGE}\n`);
   const typed = await ask("Press Enter when the file is in your Downloads folder, or type where it is: ");
-  const path = typed.trim().replace(/^(['"])(.*)\1$/, "$2").replace(/^~(?=\/)/, homedir());
-  const client = await readKey(path || (await newestKeyFile()));
-  console.log("The key is saved with your sign-in. You can delete the downloaded file.\n");
+  const path = typed.trim().replace(/^(['"])(.*)\1$/, "$2").replace(/^~(?=\/)/, homedir()) || (await newestKeyFile());
+  const client = await readKey(path);
+  console.log(`The key from ${basename(path)} is saved with your sign-in. You can delete this file.\n`);
   return client;
 }
 
@@ -106,8 +115,8 @@ async function serve(): Promise<void> {
     // The library's own messages can quote an email. Only messages written for the user are shown.
     onerror: (error) => error instanceof UserError && console.error(error.message),
   });
-  // The app has gone. An open connection to Google would keep this program running.
-  process.stdin.once("end", () => void workspace.close());
+  // The app has gone. A connection to Google that hangs must not keep this program running.
+  process.stdin.once("end", () => setTimeout(() => process.exit(), 1_000).unref());
 }
 
 async function main(): Promise<void> {
@@ -128,7 +137,7 @@ async function main(): Promise<void> {
   switch (rest.length === 0 ? command : positionals.join(" ")) {
     case "login": {
       const name = values.account ?? "default";
-      const before = (await accounts.list()).find((account) => account.name === name);
+      const before = await accounts.find(name);
       const rights = rightsFor(values, before);
       const client = values.key ? await readKey(values.key) : (before?.client ?? (await newKey()));
       const account = await login({ account: name, client, ...rights, accounts, openBrowser, ask });
@@ -145,9 +154,7 @@ async function main(): Promise<void> {
       return;
     }
     case "accounts": {
-      const all = await accounts.list();
-      if (all.length === 0) throw new UserError(`Not signed in yet. Run: ${COMMAND} login`);
-      return console.log(all.map(describeAccount).join("\n"));
+      return console.log((await accounts.overview()).join("\n"));
     }
     default:
       throw new UserError(`Unknown command: ${positionals.join(" ")}. Run with --help to see the commands.`);

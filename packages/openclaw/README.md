@@ -40,10 +40,12 @@ Google asks you before an email or an invitation goes to somebody else, before a
 > Invoice · To: sara@example.com · I will bring the signed copy.
 > `Allow once` `Always` `Deny`
 
-- The prompt always shows every address in full. If they do not all fit, the plugin refuses and the agent has to send in smaller groups.
-- "Always" means the smallest permission that Google offers, for example for this recipient only. The prompt says which one. You can [take it back](https://developers.google.com/workspace/guides/mcp-elicitation) at any time, and it ends after 90 days.
+- For an email or a new event, the prompt first shows everybody who gets it, in full. For everything else it shows all of Google's text. If that does not fit into a prompt, there is none, and nothing happens.
+- "Always" means the smallest permission that Google offers, for example for this recipient only. The prompt says which one. It counts for every app that uses this sign-in, and it ends after 90 days. You can [take it back](https://developers.google.com/workspace/guides/mcp-elicitation) at any time.
 - Agents that run on a schedule cannot show a prompt. They can read, save drafts, and do what you have allowed with "Always".
 - What affects only you happens without a question, for example a private event or an email to yourself.
+
+**This does not stop an agent that may run commands on the gateway's computer without asking you.** If an email tricks such an agent, it could answer Google's question in your place. Give the tools that change something only to agents without `exec`, or let OpenClaw ask you before commands run.
 
 ## Settings
 
@@ -67,7 +69,7 @@ Everything is on by default, within the rights of your sign-in. You can turn off
 }
 ```
 
-The services are `gmail`, `calendar`, `drive`, `docs`, `sheets`, `slides`, `chat`, `tasks` and `contacts`. Environment variables win over the file, for example `GOOGLE_WORKSPACE_DRIVE_READ_ONLY=true` or `GOOGLE_WORKSPACE_CONTACTS_ENABLED=false`.
+The services are `gmail`, `calendar`, `drive`, `docs`, `sheets`, `slides`, `chat`, `tasks` and `contacts`. Documents, tables and slides are also files in Drive, so turn off `drive` as well if an agent must not read them. Environment variables win over the file, for example `GOOGLE_WORKSPACE_DRIVE_READ_ONLY=true` or `GOOGLE_WORKSPACE_CONTACTS_ENABLED=false`.
 
 Several Google accounts work side by side: run the `login` command again with `--account work`.
 
@@ -91,7 +93,7 @@ Several Google accounts work side by side: run the `login` command again with `-
 | `google_workspace_begin_auth` and the other two | the `login` command |
 | | `google_ask_user` is new. Without it, nothing can be approved |
 
-Your old settings stay valid. Only `enabled` and `readOnly` still have an effect, and the log names the others. When everything works, delete the old files (`credentialsPath` and `tokenPath`) and remove the old access in [your Google account](https://myaccount.google.com/connections).
+Your old settings stay valid. Only `enabled` and `readOnly` still have an effect, and the log names the others. Contacts, tasks and sheets were off before and are on now. Turn off what your agent should not see, or sign in with `--services gmail,calendar,drive`. When everything works, delete the old files (`credentialsPath` and `tokenPath`) and remove the old access in [your Google account](https://myaccount.google.com/connections).
 
 Your company has Google's [internal-use exception](https://developers.google.com/workspace/guides/quota-usage-tiers)? Then you can stay on version 0.4, which calls Google's APIs directly.
 
@@ -100,6 +102,5 @@ Your company has Google's [internal-use exception](https://developers.google.com
 - Email attachments are listed by name, but cannot be opened. Google's server does not offer it.
 - Google Forms, and creating or editing contacts, are not possible.
 - Google allows [5,000 requests a day](https://developers.google.com/workspace/guides/quota-usage-tiers) for each service without a billing account. Some functions count more than once.
-- An agent that can run commands on the same computer, as the same user, could read your sign-in. Give such an agent reading rights only, or run it in a sandbox.
 
 Questions and problems: [GitHub issues](https://github.com/FayazNoor/openclaw-google-workspace/issues). License: MIT.

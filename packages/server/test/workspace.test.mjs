@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -33,7 +33,7 @@ async function setUp(t, accounts = { default: CHANGES }, options = {}) {
   t.after(() => workspace.close());
   const call = (name, args = {}, options = {}) => workspace.call(name, args, { forms: true, ...options });
   const names = async () => (await workspace.tools()).map((tool) => tool.name);
-  return { google, store, workspace, call, names };
+  return { dir, google, store, workspace, call, names };
 }
 
 const READING = ["gmail_search", "gmail_read", "calendar_events", "calendar_find_time", "drive_search", "drive_read", "sheets_read", "tasks_list", "contacts_search"];
@@ -250,4 +250,33 @@ test("wrong names in the input are explained before Google is asked", async (t) 
   await assert.rejects(trash({}), says("Wrong input for gmail.trash_thread. Missing: threadId. It takes: threadId."));
   assert.deepEqual(google.calls, []);
   assert.equal(text(await trash({ threadId: "t1" })), '{"did":"gmail.trash_thread"}');
+});
+
+test("a server of Google that does not answer does not slow down every call", { timeout: 5_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let asked = 0;
+  const first = Promise.withResolvers();
+  const google = fakeGoogle();
+  const http = async (input, init) => {
+    if (new URL(input.url ?? input).hostname !== "calendarmcp.googleapis.com") return google.fetch(input, init);
+    asked++;
+    first.resolve();
+    return new Promise(() => {});
+  };
+  const { workspace, call } = await setUp(t, undefined, { http });
+  const listing = workspace.tools();
+  await first.promise;
+  t.mock.timers.tick(5_000);
+  await listing;
+  await workspace.tools();
+  await call("accounts");
+  await call("find_function", { query: "trash" });
+  assert.equal(asked, 1);
+});
+
+test("one damaged account is named, and the others work", async (t) => {
+  const { dir, call, names } = await setUp(t, { default: CHANGES, work: [] });
+  await writeFile(join(dir, "accounts", "work.json"), "{");
+  assert.ok((await names()).includes("gmail_send"));
+  assert.match(text(await call("accounts")), /^default: reads .*\nwork: The sign-in file .* is damaged/);
 });
