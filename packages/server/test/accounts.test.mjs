@@ -108,6 +108,22 @@ test("two programs that renew at the same time leave a valid file", async () => 
   assert.deepEqual(await readdir(join(dir, "accounts")), ["work.json"]);
 });
 
+test("an account can be used while other programs save it", async () => {
+  const { dir, store } = await signedIn(account("work"));
+  let saving = true;
+  const use = async () => {
+    while (saving) assert.equal((await openAccounts(dir).choose("work", false)).name, "work");
+  };
+  const save = async () => {
+    try {
+      for (let round = 0; round < 100; round++) await Promise.all([store.save(account("work")), store.save(account("work"))]);
+    } finally {
+      saving = false;
+    }
+  };
+  await Promise.all([save(), use(), use(), use()]);
+});
+
 test("a sign-in that Google has ended says how to sign in again", async () => {
   const { google, store } = await signedIn(account("work", 0), account("default", 0));
   google.tokenAnswer = { status: 400, body: { error: "invalid_grant" } };
