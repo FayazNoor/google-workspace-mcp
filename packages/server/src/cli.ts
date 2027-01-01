@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** The commands a person types: login, logout and accounts. */
+/** Serves the tools to the app that starts this program. With a command, it manages the accounts. */
 
 import { spawn } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
@@ -8,9 +8,13 @@ import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+
 import { type Account, COMMAND, DEFAULT_DIR, describeAccount, openAccounts, UserError } from "./accounts.js";
 import { rightsFor } from "./cli-options.js";
 import { login, readKey } from "./login.js";
+import { createServer } from "./server.js";
+import { openWorkspace } from "./workspace.js";
 
 /** Google's page for a personal key: desktop app, marked for an AI agent. */
 const KEY_PAGE =
@@ -18,6 +22,10 @@ const KEY_PAGE =
 
 const HELP = `Google Workspace for AI agents
 
+Without a command, it waits for the app that started it, for example after:
+  claude mcp add google -- ${COMMAND}
+
+Commands:
   login     Sign in to a Google account
               --account NAME    a name for the account, "default" if left out
               --services a,b    only these services (default: all except chat)
@@ -91,6 +99,17 @@ If Google says that you have reached your limit for projects, pick an existing o
   return client;
 }
 
+/** Stdout belongs to the protocol here, so nothing else may write to it. */
+async function serve(): Promise<void> {
+  const workspace = await openWorkspace();
+  serveStdio(() => createServer(workspace), {
+    // The library's own messages can quote an email. Only messages written for the user are shown.
+    onerror: (error) => error instanceof UserError && console.error(error.message),
+  });
+  // The app has gone. An open connection to Google would keep this program running.
+  process.stdin.once("end", () => void workspace.close());
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -103,7 +122,8 @@ async function main(): Promise<void> {
     },
   });
   const [command, ...rest] = positionals;
-  if (values.help || command === undefined) return console.log(HELP);
+  if (values.help || (command === undefined && process.stdin.isTTY)) return console.log(HELP);
+  if (command === undefined) return serve();
 
   switch (rest.length === 0 ? command : positionals.join(" ")) {
     case "login": {
@@ -112,7 +132,8 @@ async function main(): Promise<void> {
       const rights = rightsFor(values, before);
       const client = values.key ? await readKey(values.key) : (before?.client ?? (await newKey()));
       const account = await login({ account: name, client, ...rights, accounts, openBrowser, ask });
-      return console.log(`\nSigned in. ${describeAccount(account)}`);
+      console.log(`\nSigned in. ${describeAccount(account)}`);
+      return console.log("If your AI app is running, restart it, so that it sees the change.");
     }
     case "logout": {
       const { name } = await accounts.choose(values.account, true);

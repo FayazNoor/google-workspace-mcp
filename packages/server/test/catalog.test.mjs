@@ -114,3 +114,19 @@ test("the exact ID finds only this function, and nonsense finds nothing", async 
   assert.deepEqual(catalog.find("gmail.create_label").map((one) => one.id), ["gmail.create_label"]);
   assert.deepEqual(catalog.find("xyzzy"), []);
 });
+
+test("a server of Google that does not answer holds up the start for five seconds at most", { timeout: 5_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { dir } = await setUp();
+  const asked = Promise.withResolvers();
+  const loading = loadCatalog(dir, ["gmail", "calendar"], async (service) => {
+    if (service === "calendar") return tools(service);
+    asked.resolve();
+    return new Promise(() => {});
+  });
+  await asked.promise;
+  t.mock.timers.tick(5_000);
+  const catalog = await loading;
+  assert.equal(catalog.get("gmail.search_threads"), undefined);
+  assert.ok(catalog.get("calendar.list_events"));
+});

@@ -3,7 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { Tool } from "@modelcontextprotocol/client";
+import type { Tool, ToolAnnotations } from "@modelcontextprotocol/client";
 
 import { writePrivate } from "./files.js";
 import type { Service } from "./services.js";
@@ -11,6 +11,8 @@ import type { Service } from "./services.js";
 const DAY = 86_400_000;
 /** Google's terms allow to keep technical information for this long. */
 const KEEP = 30 * DAY;
+/** An app waits for this list when it starts the program, and some give up after ten seconds. */
+const PATIENCE = 5_000;
 
 export interface GoogleFunction {
   /** Service and function, for example `gmail.send_message`. */
@@ -20,6 +22,8 @@ export interface GoogleFunction {
   description: string;
   inputSchema: Tool["inputSchema"];
   writes: boolean;
+  /** Google's hints for apps, for example whether the function deletes something. */
+  annotations?: ToolAnnotations;
 }
 
 export interface Catalog {
@@ -47,8 +51,10 @@ export async function loadCatalog(
   await Promise.all(
     due.map(async (service) => {
       try {
-        const tools = (await list(service)).map(({ name, description = "", inputSchema, annotations }) => {
-          return { name, description, inputSchema, writes: annotations?.readOnlyHint !== true };
+        const late = new Promise<never>((_, reject) => void setTimeout(reject, PATIENCE, new Error("No answer")).unref());
+        const answer = await Promise.race([list(service), late]);
+        const tools = answer.map(({ name, description = "", inputSchema, annotations: { title: _, ...hints } = {} }) => {
+          return { name, description, inputSchema, writes: hints.readOnlyHint !== true, annotations: hints };
         });
         saved[service] = { at: now(), tools };
       } catch {

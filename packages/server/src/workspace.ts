@@ -25,6 +25,7 @@ export interface Workspace {
   close(): Promise<void>;
 }
 
+const READS = { readOnlyHint: true };
 const NO_FORMS = "This app cannot show Google's approval form";
 const result = (text: string, isError = false): Outcome => ({ kind: "result", result: textResult(text, isError) });
 const kindOf = (fn: GoogleFunction): string => (fn.writes ? "changes something" : "only reads");
@@ -97,7 +98,7 @@ export async function openWorkspace(options: { dir?: string; http?: typeof fetch
       const everyday = EVERYDAY.filter(({ id, writes }) => {
         const service = id.split(".")[0] as Service;
         return (writes ? mayChange : mayRead).has(service) && !catalog.gone(id);
-      }).map(({ name, title, description, inputSchema, writes }) => ({ name, title, description, inputSchema, writes }));
+      }).map(({ id, args: _, ...tool }) => ({ ...tool, annotations: catalog.get(id)?.annotations ?? { readOnlyHint: !tool.writes } }));
 
       const fn = { type: "string", description: "ID, e.g. gmail.list_labels" };
       const run = (writes: boolean): ToolSpec => ({
@@ -106,10 +107,10 @@ export async function openWorkspace(options: { dir?: string; http?: typeof fetch
         description: `Run one of Google's other functions that ${writes ? "change something" : "only read"}. See find_function.`,
         inputSchema: inputSchema({ function: fn, arguments: { type: "object" } }, ["function", "arguments"]),
         writes,
+        annotations: writes ? { readOnlyHint: false, destructiveHint: true, openWorldHint: true } : READS,
       });
       const changes = catalog.names(true, mayChange);
-      return [
-        ...everyday,
+      const helpers: ToolSpec[] = [
         {
           name: "find_function",
           title: "Look up a function",
@@ -118,6 +119,7 @@ export async function openWorkspace(options: { dir?: string; http?: typeof fetch
             `Only read: ${catalog.names(false)}${changes && `\nChange something: ${changes}`}`,
           inputSchema: { type: "object", properties: { words: { type: "string" } }, required: ["words"], additionalProperties: false },
           writes: false,
+          annotations: READS,
         },
         run(false),
         ...(mayChange.size > 0 ? [run(true)] : []),
@@ -127,8 +129,10 @@ export async function openWorkspace(options: { dir?: string; http?: typeof fetch
           description: "List the connected Google accounts and what each may do.",
           inputSchema: { type: "object", properties: {}, additionalProperties: false },
           writes: false,
+          annotations: READS,
         },
       ];
+      return [...everyday, ...helpers];
     },
 
     async call(name, { account, ...input }, options) {

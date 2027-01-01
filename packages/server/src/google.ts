@@ -1,8 +1,8 @@
 /** Calls Google's MCP servers. If Google asks for approval, its form is handed on, never answered here. */
 
-import { type CallToolResult, Client, StreamableHTTPClientTransport, type Tool } from "@modelcontextprotocol/client";
+import { type CallToolResult, Client, type InputRequests, StreamableHTTPClientTransport, type Tool } from "@modelcontextprotocol/client";
 
-import { type Accounts, UserError } from "./accounts.js";
+import { type Accounts, UserError, VERSION } from "./accounts.js";
 import { type Service, serviceUrl } from "./services.js";
 
 /** More than this does not help an agent, and it fills its memory. */
@@ -12,13 +12,13 @@ const FORM_NEEDED = -32021;
 
 /** Google's question to the user, exactly as Google sent it. */
 export interface Form {
-  inputRequests: Record<string, unknown>;
+  inputRequests: InputRequests;
   requestState?: string;
 }
 
 /** What the user answered, with Google's own state. */
 export interface Answer {
-  inputResponses: Record<string, unknown>;
+  inputResponses?: Record<string, unknown>;
   requestState?: string;
 }
 
@@ -70,7 +70,7 @@ export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Goog
   const connect = (key: string, url: string, forms: boolean, fetcher: typeof fetch): Promise<Client> => {
     const open = async (): Promise<Client> => {
       const client = new Client(
-        { name: "google-workspace-mcp", version: "1.0.0" },
+        { name: "google-workspace-mcp", version: VERSION },
         {
           capabilities: forms ? { elicitation: { form: {} } } : {},
           versionNegotiation: { mode: "auto" },

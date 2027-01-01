@@ -76,13 +76,18 @@ export function fakeGoogle() {
       const id = `${service}.${name}`;
       const limited = path.endsWith("/v1self") && ["send_message", "reply", "forward"].includes(name);
       if (google.missing.has(id) || limited) continue;
-      const annotations = { readOnlyHint: kind === "read" };
+      const annotations = {
+        title: `Google's title for ${name}`,
+        readOnlyHint: kind === "read",
+        destructiveHint: /trash|delete/.test(name),
+        openWorldHint: /send/.test(name),
+      };
       server.registerTool(name, { description: `Does ${name}.`, inputSchema: z.looseObject({}), annotations }, async (args, ctx) => {
         const answer = ctx.mcpReq.inputResponses?.approval;
         google.calls.push({ id, args, path, token, answer, state: ctx.mcpReq.requestState() });
         if (google.asks.has(id)) {
           if (!answer) return inputRequired({ inputRequests: { approval: inputRequired.elicit(FORM) }, requestState: "opaque-state" });
-          if (answer.content?.approval_choice === "DENY_ONCE") {
+          if (answer.action !== "accept" || answer.content.approval_choice === "DENY_ONCE") {
             return { content: [{ type: "text", text: "UserDeniedAction: the user did not allow this." }], isError: true };
           }
         }

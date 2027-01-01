@@ -1,5 +1,6 @@
 /** The signed-in Google accounts: one file each, readable by the user only. */
 
+import { readFileSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { writePrivate } from "./files.js";
 import type { Service } from "./services.js";
 
 export const COMMAND = "npx -y @fayaznoor/google-workspace-mcp";
+export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 export const DEFAULT_DIR =
   process.env.GOOGLE_WORKSPACE_MCP_HOME ?? join(homedir(), ".config", "google-workspace-mcp");
 

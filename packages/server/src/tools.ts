@@ -1,6 +1,6 @@
 /** The everyday tools: short names and short descriptions for what people ask for most. */
 
-import type { Tool } from "@modelcontextprotocol/client";
+import type { Tool, ToolAnnotations } from "@modelcontextprotocol/client";
 
 export interface ToolSpec {
   name: string;
@@ -8,11 +8,13 @@ export interface ToolSpec {
   description: string;
   inputSchema: Tool["inputSchema"];
   writes: boolean;
+  /** What apps use to decide when to ask the user. */
+  annotations: ToolAnnotations;
 }
 
 export type Input = Record<string, unknown>;
 
-export interface EverydayTool extends ToolSpec {
+export interface EverydayTool extends Omit<ToolSpec, "annotations"> {
   /** The function of Google behind it. */
   id: string;
   /** Turns the input of the tool into the arguments of Google's function. */
