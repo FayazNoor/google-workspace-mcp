@@ -16,7 +16,8 @@ const newFolder = () => mkdtemp(join(tmpdir(), "gwm-"));
 function run(dir, ...args) {
   const { status, stdout, stderr } = spawnSync(process.execPath, [PROGRAM, ...args], {
     encoding: "utf8",
-    env: { ...process.env, GOOGLE_WORKSPACE_MCP_HOME: dir },
+    // As if over SSH: then the program never opens a browser on the computer that runs the tests.
+    env: { ...process.env, GOOGLE_WORKSPACE_MCP_HOME: dir, SSH_CONNECTION: "test" },
   });
   return { status, stdout: stdout.trim(), stderr: stderr.trim() };
 }

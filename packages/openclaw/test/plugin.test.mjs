@@ -130,7 +130,7 @@ test("Google's question becomes a prompt, and only the user's yes sends the emai
   assert.equal(prompt.title, "Google asks: Send an email");
   assert.equal(
     prompt.description,
-    "To: sara@example.com · Invoice · To: sara@example.com · I will bring the signed copy. Allow google-workspace-mcp to use send_message for this recipient?" +
+    "To: sara@example.com · Subject: Invoice · Body: · I will bring the signed copy. Allow google-workspace-mcp to use send_message for this recipient?" +
       ' "Always" means: Always allow for this recipient.',
   );
   assert.deepEqual(prompt.allowedDecisions, ["allow-once", "allow-always", "deny"]);
@@ -199,6 +199,19 @@ test("an email names everybody first, whatever Google's text looks like", async 
     assert.match(description, / "Always" means: Always allow for this recipient\.$/);
     assert.ok(description.length <= 512, `${description.length} characters`);
   }
+});
+
+test("nobody is named twice if Google's text begins with the same people", async () => {
+  const email = { to: ["a@example.com", "b@example.com"], cc: ["c@example.com"], subject: "x", body: "y" };
+  const google1 = "To: a\uff20example.\u2060com, b\uff20example.\u2060com  \n\nCc: c\uff20example.\u2060com  \n\nSubject: x";
+  const describe = async (message) => {
+    google.form = withText(message);
+    const { ask, question } = load();
+    return (await ask("google_ask_user", await question("google_gmail_send", email))).requireApproval.description;
+  };
+  assert.match(await describe(google1), /^To: a@example\.com, b@example\.com · Cc: c@example\.com · Subject: x Allow/);
+  // One is missing in Google's text: then the whole list stands first.
+  assert.match(await describe(google1.replace(", b\uff20example.\u2060com", "")), /^To: a@example\.com, b@example\.com · Cc: c@example\.com · To: a@example\.com · Cc/);
 });
 
 test("a new event names its guests first", async () => {

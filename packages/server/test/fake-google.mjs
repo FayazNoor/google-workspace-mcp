@@ -10,9 +10,9 @@ const SERVICE_OF = { ...Object.fromEntries(Object.keys(FUNCTIONS).map((name) => 
 /** The input of one function. All others take everything. */
 const INPUTS = { "gmail.trash_thread": z.object({ threadId: z.string() }) };
 
-/** The form that Google sends before an email goes out. */
+/** The form that Google sends before an email goes out, as it was on 1 January 2027. Its addresses cannot be clicked. */
 export const FORM = {
-  message: "**Invoice** \nTo: sara@example.com \nI will bring the signed copy.",
+  message: "To: sara\uff20example.\u2060com  \n\nSubject: Invoice  \n\nBody:  \nI will bring the signed copy.",
   requestedSchema: {
     type: "object",
     properties: {
