@@ -4,7 +4,7 @@
  */
 
 import { google } from "googleapis";
-import type { OAuth2Client } from "google-auth-library";
+import type { OAuth2Client } from "../../auth/google-auth.js";
 import type { gmail_v1 } from "googleapis";
 
 export interface EmailMessage {
@@ -107,6 +107,26 @@ function messageSummary(msg: gmail_v1.Schema$Message): EmailMessage {
   };
 }
 
+/** A line break would start a new header, so an agent could add a hidden recipient through the subject. */
+function singleLine(value: string): string {
+  return value.replace(/[\r\n]+/g, " ");
+}
+
+/** Headers are ASCII only. RFC 2047 carries other text as base64 words of at most 75 characters. */
+function encodeSubject(subject: string): string {
+  const text = singleLine(subject);
+  if (/^[\x20-\x7e]*$/.test(text)) return text;
+
+  const words = [""];
+  for (const char of text) {
+    if (Buffer.byteLength(words[words.length - 1] + char) > 45) words.push("");
+    words[words.length - 1] += char;
+  }
+  return words
+    .map((word) => `=?UTF-8?B?${Buffer.from(word).toString("base64")}?=`)
+    .join("\r\n ");
+}
+
 function buildMimeMessage(params: {
   to: string;
   subject: string;
@@ -115,10 +135,10 @@ function buildMimeMessage(params: {
   bcc?: string;
 }): string {
   const lines: string[] = [];
-  lines.push(`To: ${params.to}`);
-  if (params.cc) lines.push(`Cc: ${params.cc}`);
-  if (params.bcc) lines.push(`Bcc: ${params.bcc}`);
-  lines.push(`Subject: ${params.subject}`);
+  lines.push(`To: ${singleLine(params.to)}`);
+  if (params.cc) lines.push(`Cc: ${singleLine(params.cc)}`);
+  if (params.bcc) lines.push(`Bcc: ${singleLine(params.bcc)}`);
+  lines.push(`Subject: ${encodeSubject(params.subject)}`);
   lines.push("Content-Type: text/plain; charset=utf-8");
   lines.push("MIME-Version: 1.0");
   lines.push("");

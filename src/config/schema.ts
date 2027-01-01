@@ -10,6 +10,8 @@
 export interface GmailServiceConfig {
   enabled: boolean;
   readOnly: boolean;
+  /** Ask the user before each email. Turn off only for agents that run unattended. */
+  confirmSend: boolean;
   maxSearchResults: number;
 }
 
@@ -80,7 +82,7 @@ export interface ResolvedWorkspaceConfig {
 // ---------------------------------------------------------------------------
 
 const SERVICE_DEFAULTS: ServiceConfigMap = {
-  gmail: { enabled: true, readOnly: false, maxSearchResults: 20 },
+  gmail: { enabled: true, readOnly: false, confirmSend: true, maxSearchResults: 20 },
   calendar: {
     enabled: true,
     readOnly: false,
@@ -147,6 +149,10 @@ export function resolvePluginConfig(api: {
           envBool("GOOGLE_WORKSPACE_GMAIL_READ_ONLY") ??
           svc.gmail?.readOnly ??
           SERVICE_DEFAULTS.gmail.readOnly,
+        confirmSend:
+          envBool("GOOGLE_WORKSPACE_GMAIL_CONFIRM_SEND") ??
+          svc.gmail?.confirmSend ??
+          SERVICE_DEFAULTS.gmail.confirmSend,
         maxSearchResults:
           envInt("GOOGLE_WORKSPACE_GMAIL_MAX_RESULTS") ??
           svc.gmail?.maxSearchResults ??

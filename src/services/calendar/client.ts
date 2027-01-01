@@ -3,7 +3,7 @@
  */
 
 import { google } from "googleapis";
-import type { OAuth2Client } from "google-auth-library";
+import type { OAuth2Client } from "../../auth/google-auth.js";
 import type { calendar_v3 } from "googleapis";
 
 export interface CalendarEvent {

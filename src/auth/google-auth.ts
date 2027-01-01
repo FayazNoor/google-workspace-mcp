@@ -6,7 +6,6 @@
  */
 
 import { google } from "googleapis";
-import type { OAuth2Client, Credentials } from "google-auth-library";
 import { readFile, open, rename, access } from "node:fs/promises";
 import { constants as fsConstants } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -17,6 +16,10 @@ import {
   AuthenticationRequiredError,
   PluginConfigurationError,
 } from "../shared/errors.js";
+
+/** Taken from googleapis, because OpenClaw can bring another version of google-auth-library. */
+export type OAuth2Client = InstanceType<typeof google.auth.OAuth2>;
+type Credentials = OAuth2Client["credentials"];
 
 // ---------------------------------------------------------------------------
 // Scope mapping
@@ -46,11 +49,9 @@ export function getRequiredScopes(config: ResolvedWorkspaceConfig): string[] {
   }
 
   if (s.drive.enabled) {
-    scopes.push(
-      s.drive.readOnly
-        ? `${SCOPE_BASE}drive.readonly`
-        : `${SCOPE_BASE}drive.file`,
-    );
+    scopes.push(`${SCOPE_BASE}drive.readonly`);
+    // drive.file alone only covers files this plugin created, so it comes on top of reading.
+    if (!s.drive.readOnly) scopes.push(`${SCOPE_BASE}drive.file`);
   }
 
   if (s.contacts.enabled) {

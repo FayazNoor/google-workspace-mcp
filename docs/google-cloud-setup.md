@@ -6,7 +6,7 @@ Step-by-step guide to create a Google Cloud project and OAuth credentials for th
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com/)
 2. Click the project dropdown at the top > **New Project**
-3. Name it (e.g., `lvrn-agent` or `openclaw-workspace`)
+3. Name it (e.g., `openclaw-workspace`)
 4. Click **Create**
 5. Select the new project from the dropdown
 
@@ -31,7 +31,7 @@ Go to **APIs & Services > OAuth consent screen**:
 
 1. Select **External** user type (unless you have a Google Workspace org and want **Internal**)
 2. Fill in:
-   - **App name:** Your agent name (e.g., "Lex - LVRN Legal")
+   - **App name:** Your agent name (e.g., "My Agent")
    - **User support email:** Your email
    - **Developer contact:** Your email
 3. Click **Save and Continue**
@@ -39,7 +39,8 @@ Go to **APIs & Services > OAuth consent screen**:
    - `https://www.googleapis.com/auth/gmail.modify`
    - `https://www.googleapis.com/auth/gmail.send`
    - `https://www.googleapis.com/auth/calendar.events`
-   - `https://www.googleapis.com/auth/drive.readonly` (or `drive.file`)
+   - `https://www.googleapis.com/auth/drive.readonly`
+   - `https://www.googleapis.com/auth/drive.file` (only if the agent may create files)
    - `https://www.googleapis.com/auth/contacts.readonly`
    - `https://www.googleapis.com/auth/tasks`
    - `https://www.googleapis.com/auth/spreadsheets`

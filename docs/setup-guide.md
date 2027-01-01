@@ -1,26 +1,26 @@
-# TensorFold Setup Guide
+# Setup Guide
 
-Step-by-step workflow for TensorFold technicians deploying the Google Workspace plugin for a new client.
+Step-by-step workflow for setting up the Google Workspace plugin for somebody else.
 
 ## Prerequisites
 
-- SSH access to client machine (typically Mac Mini via Tailscale)
+- Access to the machine that runs OpenClaw
 - OpenClaw installed and gateway running
 - A Google Cloud project with required APIs enabled (see [google-cloud-setup.md](./google-cloud-setup.md))
 - OAuth Desktop Client credentials JSON downloaded
 
 ## Deployment Steps
 
-### Step 1: SSH into client machine
+### Step 1: Connect to the machine
 
 ```bash
-ssh selitta@100.x.x.x  # via Tailscale
+ssh user@host
 ```
 
 ### Step 2: Install the plugin
 
 ```bash
-openclaw plugins install @tensorfold/openclaw-google-workspace
+openclaw plugins install @fayaznoor/openclaw-google-workspace
 ```
 
 Verify installation:
@@ -98,7 +98,7 @@ Via the client's Telegram bot or web UI:
 
 1. Send: "Run google_workspace_begin_auth"
 2. The agent returns an authorization URL
-3. Client (or technician with access) clicks the URL
+3. The client clicks the URL
 4. Signs in with the client's Google account
 5. Grants consent for all requested scopes
 6. Copies the authorization code from the redirect page

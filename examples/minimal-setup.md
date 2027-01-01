@@ -5,7 +5,7 @@ The simplest possible configuration: just Gmail search and read.
 ## 1. Install
 
 ```bash
-openclaw plugins install @tensorfold/openclaw-google-workspace
+openclaw plugins install @fayaznoor/openclaw-google-workspace
 ```
 
 ## 2. Place credentials
