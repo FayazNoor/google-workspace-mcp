@@ -105,7 +105,9 @@ List messages by label.
 
 ### `google_gmail_send`
 
-Send an email. **Blocked in read-only mode.**
+Send an email. **Asks for your approval each time. Blocked in read-only mode.**
+
+OpenClaw shows you the recipients and the subject, and only you can answer. For an agent that runs unattended, set `services.gmail.confirmSend` to `false`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|

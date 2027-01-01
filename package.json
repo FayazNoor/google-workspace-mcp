@@ -1,16 +1,16 @@
 {
-  "name": "@tensorfold/openclaw-google-workspace",
-  "version": "0.2.1",
+  "name": "@fayaznoor/openclaw-google-workspace",
+  "version": "0.3.0",
   "description": "All-in-one Google Workspace plugin for OpenClaw with shared OAuth. Supports Gmail, Calendar, Drive, Contacts, Tasks, and Sheets as toggleable services.",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "license": "MIT",
-  "author": "TensorFold",
+  "author": "Fayaz Noor",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/tensorfold/openclaw-google-workspace.git"
+    "url": "git+https://github.com/FayazNoor/openclaw-google-workspace.git"
   },
   "keywords": [
     "openclaw",
@@ -29,10 +29,10 @@
       "./src/index.ts"
     ],
     "compat": {
-      "pluginApi": ">=2026.1.0"
+      "pluginApi": ">=2026.4.1"
     },
     "build": {
-      "openclawVersion": "2026.1.0"
+      "openclawVersion": "2026.12.26"
     }
   },
   "files": [
@@ -57,6 +57,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc",
+    "test": "npm run build && node --test",
     "prepublishOnly": "npm run build"
   }
 }

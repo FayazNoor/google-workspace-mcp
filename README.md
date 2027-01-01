@@ -1,8 +1,10 @@
-# @tensorfold/openclaw-google-workspace
+# @fayaznoor/openclaw-google-workspace
 
 All-in-one Google Workspace plugin for [OpenClaw](https://openclaw.ai). One plugin, one OAuth flow, six Google services.
 
 **Gmail** | **Calendar** | **Drive** | **Contacts** | **Tasks** | **Sheets**
+
+> **Google's rule for AI agents:** from 1 February 2027, [Google's terms](https://workspace.google.com/terms/ai-tools/) require AI agents to reach Workspace data through Google's own MCP servers or command line. This version calls Google's APIs directly, so agent use after that date is outside those terms, unless a Workspace administrator has turned on the [internal-use exception](https://developers.google.com/workspace/guides/quota-usage-tiers) for your project. A version built on Google's MCP servers is planned.
 
 ## Why This Plugin
 
@@ -20,7 +22,7 @@ Setting up Google integrations in OpenClaw typically requires installing 3+ sepa
 ### 1. Install
 
 ```bash
-openclaw plugins install @tensorfold/openclaw-google-workspace
+openclaw plugins install @fayaznoor/openclaw-google-workspace
 ```
 
 ### 2. Set up Google Cloud (one-time)
@@ -90,7 +92,7 @@ Then via your chat channel:
 
 | Service | Default Enabled | Default ReadOnly | Properties |
 |---------|:-:|:-:|---|
-| `gmail` | true | false | `enabled`, `readOnly`, `maxSearchResults` |
+| `gmail` | true | false | `enabled`, `readOnly`, `confirmSend`, `maxSearchResults` |
 | `calendar` | true | false | `enabled`, `readOnly`, `defaultCalendarId`, `defaultTimeZone`, `upcomingWindowDays` |
 | `drive` | true | **true** | `enabled`, `readOnly`, `maxSearchResults` |
 | `contacts` | **false** | — | `enabled`, `maxSearchResults` |
@@ -107,6 +109,7 @@ All config properties can be overridden via environment variables:
 | `GOOGLE_WORKSPACE_TOKEN_PATH` | `tokenPath` |
 | `GOOGLE_WORKSPACE_OAUTH_REDIRECT_URI` | `oauthRedirectUri` |
 | `GOOGLE_WORKSPACE_GMAIL_ENABLED` | `services.gmail.enabled` |
+| `GOOGLE_WORKSPACE_GMAIL_CONFIRM_SEND` | `services.gmail.confirmSend` |
 | `GOOGLE_WORKSPACE_CALENDAR_ENABLED` | `services.calendar.enabled` |
 | `GOOGLE_WORKSPACE_DRIVE_ENABLED` | `services.drive.enabled` |
 | `GOOGLE_WORKSPACE_CONTACTS_ENABLED` | `services.contacts.enabled` |
@@ -131,7 +134,7 @@ All config properties can be overridden via environment variables:
 | `google_gmail_read` | Read a specific email by ID |
 | `google_gmail_list_unread` | List unread inbox messages |
 | `google_gmail_list_by_label` | List messages by label |
-| `google_gmail_send` | Send an email (blocked in read-only mode) |
+| `google_gmail_send` | Send an email (asks for your approval, blocked in read-only mode) |
 
 ### Calendar (5 tools)
 
@@ -182,9 +185,9 @@ All services share a single Google OAuth2 flow. Scopes are computed dynamically 
 |---------|----------------|-----------------|
 | Gmail | `gmail.readonly` | `gmail.modify` + `gmail.send` |
 | Calendar | `calendar.events.readonly` | `calendar.events` |
-| Drive | `drive.readonly` | `drive.file` |
+| Drive | `drive.readonly` | `drive.readonly` + `drive.file` |
 | Contacts | `contacts.readonly` | `contacts.readonly` |
-| Tasks | `tasks.readonly` | `tasks` |
+| Tasks | — | `tasks` |
 | Sheets | `spreadsheets.readonly` | `spreadsheets` |
 
 **Token management:**
@@ -212,7 +215,7 @@ If you're currently using separate Gmail and Calendar plugins:
 
 ## Documentation
 
-- [Setup Guide](docs/setup-guide.md) — Step-by-step deployment for TensorFold setups
+- [Setup Guide](docs/setup-guide.md) — Step-by-step deployment
 - [Google Cloud Setup](docs/google-cloud-setup.md) — GCP project and OAuth configuration
 - [Service Reference](docs/service-reference.md) — All 24 tools with parameters and examples
 - [Troubleshooting](docs/troubleshooting.md) — Common issues and solutions
@@ -224,12 +227,12 @@ If you're currently using separate Gmail and Calendar plugins:
 
 ```bash
 # Clone and install
-git clone https://github.com/tensorfold/openclaw-google-workspace.git
+git clone https://github.com/FayazNoor/openclaw-google-workspace.git
 cd openclaw-google-workspace
 npm install
 
-# Type check
-npm run typecheck
+# Build and run the tests
+npm test
 
 # Local install for testing
 openclaw plugins install .
@@ -237,4 +240,4 @@ openclaw plugins install .
 
 ## License
 
-MIT - TensorFold
+MIT
