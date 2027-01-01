@@ -94,7 +94,7 @@ Then via your chat channel:
 | Service | Default Enabled | Default ReadOnly | Properties |
 |---------|:-:|:-:|---|
 | `gmail` | true | false | `enabled`, `readOnly`, `confirmSend`, `maxSearchResults` |
-| `calendar` | true | false | `enabled`, `readOnly`, `defaultCalendarId`, `defaultTimeZone`, `upcomingWindowDays` |
+| `calendar` | true | false | `enabled`, `readOnly`, `confirmWrites`, `defaultCalendarId`, `defaultTimeZone`, `upcomingWindowDays` |
 | `drive` | true | **true** | `enabled`, `readOnly`, `maxSearchResults` |
 | `contacts` | **false** | — | `enabled`, `maxSearchResults` |
 | `tasks` | **false** | — | `enabled` |
@@ -112,6 +112,7 @@ All config properties can be overridden via environment variables:
 | `GOOGLE_WORKSPACE_GMAIL_ENABLED` | `services.gmail.enabled` |
 | `GOOGLE_WORKSPACE_GMAIL_CONFIRM_SEND` | `services.gmail.confirmSend` |
 | `GOOGLE_WORKSPACE_CALENDAR_ENABLED` | `services.calendar.enabled` |
+| `GOOGLE_WORKSPACE_CALENDAR_CONFIRM_WRITES` | `services.calendar.confirmWrites` |
 | `GOOGLE_WORKSPACE_DRIVE_ENABLED` | `services.drive.enabled` |
 | `GOOGLE_WORKSPACE_CONTACTS_ENABLED` | `services.contacts.enabled` |
 | `GOOGLE_WORKSPACE_TASKS_ENABLED` | `services.tasks.enabled` |
@@ -143,9 +144,9 @@ All config properties can be overridden via environment variables:
 | Tool | Description |
 |------|-------------|
 | `google_calendar_list_events` | List upcoming events |
-| `google_calendar_create_event` | Create event (requires confirmation) |
-| `google_calendar_update_event` | Update event (requires confirmation) |
-| `google_calendar_delete_event` | Delete event (requires confirmation) |
+| `google_calendar_create_event` | Create event (asks for your approval) |
+| `google_calendar_update_event` | Update event (asks for your approval) |
+| `google_calendar_delete_event` | Delete event (asks for your approval) |
 | `google_calendar_find_next_meeting` | Find next meeting today |
 
 ### Drive (4 tools)

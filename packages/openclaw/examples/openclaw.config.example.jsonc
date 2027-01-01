@@ -36,6 +36,8 @@
             "calendar": {
               "enabled": true,
               "readOnly": false,
+              // Ask you before each change. Set to false only for agents that run unattended
+              "confirmWrites": true,
               // Which calendar to use by default
               "defaultCalendarId": "primary",
               // IANA timezone (e.g., "America/New_York", "Europe/London")
