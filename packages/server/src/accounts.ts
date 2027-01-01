@@ -141,6 +141,7 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
     // The user may have signed out or in again in the meantime. That must stay as it is.
     const now = await find(name);
     if (now?.tokens.refresh === account.tokens.refresh) {
+      // If it cannot be saved, for example in a read-only container, this call still works and the next one renews again.
       await save({
         ...now,
         tokens: {
@@ -148,7 +149,7 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
           refresh: answer.refresh_token ?? account.tokens.refresh,
           expiresAt: Date.now() + (answer.expires_in ?? 0) * 1000,
         },
-      });
+      }).catch(() => {});
     }
     return answer.access_token;
   };

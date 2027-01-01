@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, open, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as sleep } from "node:timers/promises";
 
 import { openAccounts, UserError } from "../dist/accounts.js";
 import { fakeGoogle } from "./fake-google.mjs";
@@ -109,24 +108,21 @@ test("two programs that renew at the same time leave a valid file", async () => 
   assert.deepEqual(await readdir(join(dir, "accounts")), ["work.json"]);
 });
 
-test("an account can be used while other programs save it", async () => {
-  const { dir, store } = await signedIn(account("work"));
-  let saving = true;
-  const use = async () => {
-    while (saving) {
-      assert.equal((await openAccounts(dir).choose("work", false)).name, "work");
-      // Windows replaces a file only while nobody has it open.
-      await sleep(1);
-    }
-  };
-  const save = async () => {
-    try {
-      for (let round = 0; round < 100; round++) await Promise.all([store.save(account("work")), store.save(account("work"))]);
-    } finally {
-      saving = false;
-    }
-  };
-  await Promise.all([save(), ...Array.from({ length: 8 }, use)]);
+test("a renewed sign-in works even if it cannot be saved", async () => {
+  const { dir, store, read } = await signedIn(account("work", 0));
+  const folder = join(dir, "accounts");
+  // Windows does not replace a file that is open. Elsewhere a folder without the right to write stops it.
+  const held = await open(join(folder, "work.json"));
+  await chmod(folder, 0o500);
+  try {
+    assert.equal(await store.accessToken("work"), "access-1");
+    assert.equal((await read("work")).tokens.access, "saved");
+  } finally {
+    await chmod(folder, 0o700);
+    await held.close();
+  }
+  assert.equal(await store.accessToken("work"), "access-2");
+  assert.equal((await read("work")).tokens.access, "access-2");
 });
 
 test("a sign-in that Google has ended says how to sign in again", async () => {
