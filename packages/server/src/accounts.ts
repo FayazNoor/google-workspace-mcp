@@ -1,10 +1,10 @@
 /** The signed-in Google accounts: one file each, readable by the user only. */
 
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { writePrivate } from "./files.js";
 import type { Service } from "./services.js";
 
 export const COMMAND = "npx -y @fayaznoor/google-workspace-mcp";
@@ -86,14 +86,7 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
     return found.sort((a, b) => Number(b === "default") - Number(a === "default") || a.localeCompare(b));
   };
 
-  const save = async (account: Account): Promise<void> => {
-    const file = fileOf(account.name);
-    await mkdir(folder, { recursive: true, mode: 0o700 });
-    // Written next to the old file and then swapped, so another program never sees half a file.
-    const draft = `${file}.${randomUUID()}`;
-    await writeFile(draft, JSON.stringify(account, null, 2), { flag: "wx", mode: 0o600 });
-    await rename(draft, file);
-  };
+  const save = async (account: Account): Promise<void> => writePrivate(fileOf(account.name), account);
 
   const renew = async (name: string): Promise<string> => {
     const account = await load(name);

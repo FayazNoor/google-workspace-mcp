@@ -1,0 +1,94 @@
+/** Google's list of functions. It changes now and then, so it is asked for once a day. */
+
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import type { Tool } from "@modelcontextprotocol/client";
+
+import { writePrivate } from "./files.js";
+import type { Service } from "./services.js";
+
+const DAY = 86_400_000;
+/** Google's terms allow to keep technical information for this long. */
+const KEEP = 30 * DAY;
+
+export interface GoogleFunction {
+  /** Service and function, for example `gmail.send_message`. */
+  id: string;
+  service: Service;
+  name: string;
+  description: string;
+  inputSchema: Tool["inputSchema"];
+  writes: boolean;
+}
+
+export interface Catalog {
+  get(id: string): GoogleFunction | undefined;
+  /** The function with this exact ID, or the five that fit the words best. */
+  find(words: string): GoogleFunction[];
+  /** All names in one line, either of those that change something or of those that only read. */
+  names(writes: boolean): string;
+}
+
+type Saved = Partial<Record<Service, { at: number; tools: Omit<GoogleFunction, "id" | "service">[] }>>;
+
+export async function loadCatalog(
+  dir: string,
+  services: Service[],
+  list: (service: Service) => Promise<Tool[]>,
+  now: () => number = Date.now,
+): Promise<Catalog> {
+  const file = join(dir, "functions.json");
+  const saved: Saved = await readFile(file, "utf8").then(JSON.parse).catch(() => ({}));
+  const due = services.filter((service) => now() - (saved[service]?.at ?? 0) >= DAY);
+
+  await Promise.all(
+    due.map(async (service) => {
+      try {
+        const tools = (await list(service)).map(({ name, description = "", inputSchema, annotations }) => {
+          return { name, description, inputSchema, writes: annotations?.readOnlyHint !== true };
+        });
+        saved[service] = { at: now(), tools };
+      } catch {
+        // One server is down. Its older list still helps, unless it is too old to be kept.
+        if (now() - (saved[service]?.at ?? 0) >= KEEP) delete saved[service];
+      }
+    }),
+  );
+  if (due.length > 0) await writePrivate(file, saved);
+
+  const functions = services.flatMap((service) =>
+    (saved[service]?.tools ?? []).map((tool): GoogleFunction => ({ ...tool, service, id: `${service}.${tool.name}` })),
+  );
+  const byId = new Map(functions.map((one) => [one.id, one]));
+
+  return {
+    get: (id) => byId.get(id),
+
+    find(words) {
+      const exact = byId.get(words.trim());
+      if (exact) return [exact];
+      const wanted = words.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+      const score = ({ id, description }: GoogleFunction): number => {
+        const parts = id.split(/[._]/);
+        const text = description.toLowerCase();
+        return wanted.reduce((sum, word) => sum + (parts.includes(word) ? 10 : id.includes(word) ? 5 : text.includes(word) ? 1 : 0), 0);
+      };
+      return functions
+        .map((one) => ({ one, score: score(one) }))
+        .filter(({ score }) => score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 5)
+        .map(({ one }) => one);
+    },
+
+    names: (writes) =>
+      services
+        .map((service) => {
+          const own = functions.filter((one) => one.service === service && one.writes === writes);
+          return own.length > 0 ? `${service}: ${own.map((one) => one.name).join(", ")}` : "";
+        })
+        .filter(Boolean)
+        .join("; "),
+  };
+}
