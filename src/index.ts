@@ -9,7 +9,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
 import { resolvePluginConfig } from "./config/schema.js";
 import { buildAuthTools } from "./auth/tools.js";
-import { buildGmailTools, sendApproval } from "./services/gmail/tools.js";
+import { buildGmailTools, approveSend } from "./services/gmail/tools.js";
 import { buildCalendarTools } from "./services/calendar/tools.js";
 import { buildDriveTools } from "./services/drive/tools.js";
 import { buildContactsTools } from "./services/contacts/tools.js";
@@ -34,9 +34,7 @@ export default definePluginEntry({
     const { gmail } = config.services;
     if (gmail.enabled && !gmail.readOnly && gmail.confirmSend) {
       api.on("before_tool_call", (event) =>
-        event.toolName === "google_gmail_send"
-          ? { requireApproval: sendApproval(event.params) }
-          : undefined,
+        event.toolName === "google_gmail_send" ? approveSend(event.params) : undefined,
       );
     }
 

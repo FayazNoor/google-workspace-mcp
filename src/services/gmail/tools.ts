@@ -33,19 +33,32 @@ async function getGmailClient(config: ResolvedWorkspaceConfig) {
   return createGmailClient(oauth);
 }
 
-/** The prompt a person answers before an email goes out. The agent cannot answer it. */
-export function sendApproval(params: Record<string, unknown>) {
+/** OpenClaw cuts the text of an approval prompt at this length. */
+const PROMPT_LENGTH = 512;
+
+/** Asks a person before an email goes out. The agent cannot answer the prompt. */
+export function approveSend(params: Record<string, unknown>) {
   const recipients = [params.to, params.cc, params.bcc]
     .flatMap((field) => String(field ?? "").split(","))
     .map((address) => address.trim())
     .filter(Boolean);
   const count = `${recipients.length} recipient${recipients.length === 1 ? "" : "s"}`;
-  // Recipients come first, because OpenClaw shows 512 characters at most.
-  const description = `To ${count}: ${recipients.join(", ")}. Subject: ${String(params.subject ?? "")}`;
+  const shown = `To ${count}: ${recipients.join(", ")}.`.replace(/\s+/g, " ");
+  // A recipient that does not fit would be approved unseen.
+  if (shown.length > PROMPT_LENGTH) {
+    return {
+      block: true,
+      blockReason: `An approval prompt cannot show all ${count}. Send the email to fewer people at a time.`,
+    };
+  }
+
+  const subject = String(params.subject ?? "").replace(/\s+/g, " ");
   return {
-    title: "Send email",
-    description: description.replace(/\s+/g, " ").slice(0, 512),
-    allowedDecisions: ["allow-once" as const, "deny" as const],
+    requireApproval: {
+      title: "Send email",
+      description: `${shown} Subject: ${subject}`.slice(0, PROMPT_LENGTH),
+      allowedDecisions: ["allow-once" as const, "deny" as const],
+    },
   };
 }
 

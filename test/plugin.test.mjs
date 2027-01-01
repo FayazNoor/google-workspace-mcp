@@ -82,6 +82,15 @@ test("sending an email waits for the user's approval and names every recipient",
   }
 });
 
+test("an email is blocked when the prompt cannot show every recipient", async () => {
+  const to = Array.from({ length: 40 }, (_, i) => `person${i}@example.com`).join(", ");
+  const params = { to, bcc: "hidden@example.com", subject: "Hi" };
+  const result = await load().hooks.before_tool_call({ toolName: "google_gmail_send", params });
+  assert.equal(result.requireApproval, undefined);
+  assert.equal(result.block, true);
+  assert.match(result.blockReason, /41 recipients/);
+});
+
 test("reading email needs no approval", async () => {
   const { hooks } = load();
   assert.ok(hooks.before_tool_call, "the approval hook is registered");
