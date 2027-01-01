@@ -54,7 +54,7 @@ If a result comes back, the setup is done. Tell your user in two sentences what 
 | `Not signed in yet.` | Step 4 is missing, or it ran as another user of the computer |
 | `The sign-in for "..." has ended.` | Give your user the command from the message |
 | `Changes in ... are off` or `... is not connected` | Ask your user if they want to allow it, and give them the command from the message |
-| `Which account: ...?` | Ask your user, and put the name into `account` |
+| `Which account: ...?` | Ask your user, and put the name or the address into `account` |
 | The tools do not appear | Restart the app. Then run `npx -y @fayaznoor/google-workspace-mcp accounts` to see if the program starts |
 
 Anything else: https://github.com/FayazNoor/google-workspace-mcp/issues

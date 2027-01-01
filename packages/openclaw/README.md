@@ -71,7 +71,7 @@ Everything is on by default, within the rights of your sign-in. You can turn off
 
 The services are `gmail`, `calendar`, `drive`, `docs`, `sheets`, `slides`, `chat`, `tasks` and `contacts`. Documents, tables and slides are also files in Drive, so turn off `drive` as well if an agent must not read them. Environment variables win over the file, for example `GOOGLE_WORKSPACE_DRIVE_READ_ONLY=true` or `GOOGLE_WORKSPACE_CONTACTS_ENABLED=false`.
 
-Several Google accounts work side by side: run the `login` command again with `--account work`.
+Several Google accounts work side by side: run the `login` command again with `--account work`. A prompt then begins with the account it is about, for example "Account: work (sara@company.com)".
 
 ## Coming from version 0.x
 

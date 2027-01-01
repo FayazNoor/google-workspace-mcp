@@ -7,7 +7,7 @@ One small program runs on your computer and gives your agent:
 - **A short list of tools.** Google's nine servers describe 101 functions. That is about 81,000 tokens before your first question. Here it is 20 tools and about 3,300 tokens. The agent looks up the other functions when it needs them.
 - **Reading first.** After the sign-in, the agent can only read. You allow changes service by service, and Google itself refuses the rest.
 - **Your yes before something reaches other people.** Google asks you before an email goes out, a file is shared or something moves to the trash. The program passes this question on to you and never answers it. Read [what this cannot stop](#safety), especially if your agent may run commands.
-- **Several accounts.** Use your private and your work account side by side. A change never guesses which one you mean.
+- **Several accounts.** Use your private and your work account side by side. A change never guesses which one you mean, and Google's question shows it.
 
 ## Set up
 
@@ -19,7 +19,7 @@ You need [Node.js](https://nodejs.org) 22 or newer.
 npx -y @fayaznoor/google-workspace-mcp login
 ```
 
-Google opens a page where you create a key of your own, and then asks you to sign in. You do this once. Your agent should also write emails and events? Then name these services:
+Google opens a page where you create a key of your own, and then asks you to sign in. This takes about a minute, and you do it once. Your agent should also write emails and events? Then name these services:
 
 ```bash
 npx -y @fayaznoor/google-workspace-mcp login --write gmail,calendar
@@ -82,6 +82,8 @@ Reading and changing are separate tools. So you can tell your app "always allow"
 | Can show forms, such as Claude Code in the terminal | Google's question appears, and you decide |
 | OpenClaw with the plugin | Google's question appears in your chat |
 | Cannot show forms | The agent saves a draft, and you send it from Gmail |
+
+If you have several accounts, the line above Google's question says which one it is about.
 
 Google can also offer "Always allow", for example for one recipient. Then it stops asking in this case for 90 days, in every app that uses this sign-in, also while you are away. You can [take it back](https://developers.google.com/workspace/guides/mcp-elicitation) earlier. What affects only you, such as a private event, happens without a question.
 
