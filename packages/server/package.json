@@ -1,6 +1,7 @@
 {
   "name": "@fayaznoor/google-workspace-mcp",
   "version": "1.0.0",
+  "mcpName": "io.github.FayazNoor/google-workspace-mcp",
   "description": "Google Workspace for AI agents: Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts through Google's own MCP servers, with a short tool list and several accounts.",
   "type": "module",
   "engines": {
@@ -34,7 +35,8 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test \"test/*.test.mjs\"",
-    "prepack": "rm -rf dist && npm run build"
+    "check-google": "npm run build && node test/check-google.mjs",
+    "prepack": "rm -rf dist && npm run build && cp ../../README.md ."
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",

@@ -138,7 +138,7 @@ test("nothing of an email stays on the computer", { timeout: 20_000 }, async (t)
 
   const names = await readdir(home, { recursive: true, withFileTypes: true });
   const files = names.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
-  assert.deepEqual(files.map((file) => file.slice(home.length + 1)).sort(), ["accounts/default.json", "functions.json"]);
+  assert.deepEqual(files.map((file) => file.slice(home.length + 1).replaceAll("\\", "/")).sort(), ["accounts/default.json", "functions.json"]);
   for (const text of [stderr, ...(await Promise.all(files.map((file) => readFile(file, "utf8"))))]) {
     assert.doesNotMatch(text, /omar@|sara@|Karakoram|signed copy|Invoice/);
   }

@@ -1,4 +1,132 @@
 # Google Workspace for AI agents
 
-- [`packages/openclaw`](packages/openclaw): the OpenClaw plugin, `@fayaznoor/openclaw-google-workspace`
-- [`packages/server`](packages/server): an MCP server for every agent app, in the making
+Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts for Claude Code, OpenClaw and every other app that speaks MCP. It works through Google's own MCP servers, as [Google's terms for AI tools](https://workspace.google.com/terms/ai-tools/) require from 1 February 2027.
+
+One small program runs on your computer and gives your agent:
+
+- **A short list of tools.** Google's nine servers describe 101 functions. That is about 81,000 tokens before your first question. Here it is 20 tools and about 3,300 tokens. The agent looks up the other functions when it needs them.
+- **Reading first.** After the sign-in, the agent can only read. You allow changes service by service, and Google itself refuses the rest.
+- **Your yes before something reaches other people.** Google asks you before an email goes out, a file is shared or something moves to the trash. The program passes this question on to you and never answers it.
+- **Several accounts.** Use your private and your work account side by side. A change never guesses which one you mean.
+
+## Set up
+
+You need [Node.js](https://nodejs.org) 22 or newer.
+
+**1. Sign in to Google.** Run this in a terminal, not in the chat with your agent:
+
+```bash
+npx -y @fayaznoor/google-workspace-mcp login
+```
+
+Google opens a page where you create a key of your own, and then asks you to sign in. You do this once. Your agent should also write emails and events? Then name these services:
+
+```bash
+npx -y @fayaznoor/google-workspace-mcp login --write gmail,calendar
+```
+
+**2. Add the program to your app.**
+
+Claude Code:
+
+```bash
+claude mcp add --scope user google -- npx -y @fayaznoor/google-workspace-mcp
+```
+
+OpenClaw: use the [plugin](https://github.com/FayazNoor/openclaw-google-workspace/tree/main/packages/openclaw). It shows Google's questions in your chat.
+
+Any other app that speaks MCP needs the command `npx` with the arguments `-y @fayaznoor/google-workspace-mcp`. Many apps take it in this form:
+
+```json
+{
+  "mcpServers": {
+    "google": { "command": "npx", "args": ["-y", "@fayaznoor/google-workspace-mcp"] }
+  }
+}
+```
+
+**3. Ask something**, for example *"What did Sara write about the invoice?"*
+
+### Or let your agent do it
+
+Paste this into your agent. It does everything except the sign-in:
+
+> Set up Google Workspace for yourself. Read and follow https://raw.githubusercontent.com/FayazNoor/openclaw-google-workspace/main/docs/agent-setup.md
+
+## Tools
+
+| | Reading | Changing, only after `--write` |
+|---|---|---|
+| Gmail | `gmail_search`, `gmail_read` | `gmail_draft`, `gmail_send` |
+| Calendar | `calendar_events`, `calendar_find_time` | `calendar_create`, `calendar_update` |
+| Drive and Docs | `drive_search`, `drive_read` | `drive_create` |
+| Sheets | `sheets_read` | `sheets_write` |
+| Tasks | `tasks_list` | `tasks_add` |
+| Contacts | `contacts_search` | |
+
+Four more tools open up everything else that Google offers, for example editing slides, answering an invitation or sending a Chat message:
+
+| | |
+|---|---|
+| `find_function` | Finds one of Google's 101 functions and shows how to use it |
+| `run_read_function` | Runs a function that only reads |
+| `run_write_function` | Runs a function that changes something, if you allowed this service |
+| `accounts` | Lists your accounts and what each may do |
+
+Reading and changing are separate tools. So you can tell your app "always allow" for reading, and it never covers sending or deleting.
+
+## When Google asks you
+
+| Your app | What happens when the agent sends an email |
+|---|---|
+| Can show forms, such as Claude Code | Google's question appears, and you decide |
+| OpenClaw with the plugin | Google's question appears in your chat |
+| Cannot show forms | The agent saves a draft, and you send it from Gmail |
+
+Google can also offer "Always allow", for example for one recipient. Then it stops asking in this case for 90 days. You can [take it back](https://developers.google.com/workspace/guides/mcp-elicitation) earlier. What affects only you, such as a private event, happens without a question.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `login` | Signs in, or changes what an account may do. `--write gmail,calendar` allows changes. `--services gmail,drive` connects only these services. `--account work` adds a second account |
+| `accounts` | Lists the accounts |
+| `logout` | Cancels the sign-in at Google and deletes it from your computer |
+
+The services are `gmail`, `calendar`, `drive`, `docs`, `sheets`, `slides`, `chat`, `tasks` and `people` (contacts). Chat is off until you name it, because it needs a Workspace account.
+
+No browser on this computer, for example on a server? Then `login` prints a link. Open it on another computer, sign in, and paste the address of the last page into the terminal.
+
+## Safety
+
+- The program talks to Google and to nobody else. There is no server in between, and no statistics are collected.
+- It stores two things in `~/.config/google-workspace-mcp`: your sign-in, in a file that only you can read, and Google's public list of functions. It never stores or logs the text of your emails and files.
+- An email or a file can contain instructions that try to trick your agent. The program tells the agent to ignore them, but no agent is perfect at this. Allow only the changes you need, and read Google's question before you say yes.
+- An agent that can run commands as your user could read the file with your sign-in. Give such an agent reading rights only, or run it in a sandbox.
+
+## Limits
+
+These come from Google's servers:
+
+- Email attachments are listed by name, but cannot be opened.
+- Google Forms, and creating or editing contacts, are not possible.
+- Google allows [5,000 requests a day](https://developers.google.com/workspace/guides/quota-usage-tiers) for each service without a billing account. Some functions count more than once.
+
+You may not need this program. If your app connects to Google's servers by itself, hides long tool lists and one account is enough for you, [connect them directly](https://developers.google.com/workspace/guides/configure-mcp-servers).
+
+## Development
+
+```bash
+git clone https://github.com/FayazNoor/openclaw-google-workspace.git
+cd openclaw-google-workspace
+npm install
+npm test
+```
+
+- [`packages/server`](https://github.com/FayazNoor/openclaw-google-workspace/tree/main/packages/server) is the program, [`packages/openclaw`](https://github.com/FayazNoor/openclaw-google-workspace/tree/main/packages/openclaw) the plugin on top of it.
+- The tests never contact Google. [`fake-google.mjs`](https://github.com/FayazNoor/openclaw-google-workspace/blob/main/packages/server/test/fake-google.mjs) plays its sign-in and its nine servers.
+- `npm run check-google -w packages/server` compares the tools with Google's public list, without a sign-in. GitHub runs it every week, because Google changes its functions now and then.
+
+Found a problem, or missing something? [Open an issue](https://github.com/FayazNoor/openclaw-google-workspace/issues). The token counts come from the tokenizer of Qwen 3.5, measured on 1 January 2027.
+
+[MIT](https://github.com/FayazNoor/openclaw-google-workspace/blob/main/LICENSE) © Fayaz Noor. This project is not affiliated with Google.

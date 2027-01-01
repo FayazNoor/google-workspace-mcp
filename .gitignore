@@ -2,3 +2,5 @@ node_modules/
 dist/
 *.tgz
 .DS_Store
+# A copy of the README, made for the npm package
+packages/server/README.md
