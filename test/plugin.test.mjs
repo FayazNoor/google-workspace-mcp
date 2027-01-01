@@ -105,6 +105,7 @@ test("the manifest and the package have the same version", () => {
 
 test("the published package contains the compiled entry", () => {
   // OpenClaw does not run TypeScript from an installed package (#9).
-  const [{ files }] = JSON.parse(execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { encoding: "utf8" }));
-  assert.ok(files.some((file) => file.path === "dist/src/index.js"));
+  // The shape of this listing depends on the npm version, so only look for the path.
+  const listing = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { encoding: "utf8" });
+  assert.match(listing, /"dist\/src\/index\.js"/);
 });
