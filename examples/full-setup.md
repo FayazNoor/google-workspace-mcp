@@ -101,7 +101,7 @@ Authorize via chat — the OAuth URL will request scopes for all 6 services at o
 
 **Auth (3):** `google_workspace_begin_auth`, `google_workspace_complete_auth`, `google_workspace_auth_status`
 
-**Gmail (5):** `google_gmail_search`, `google_gmail_read`, `google_gmail_list_unread`, `google_gmail_list_by_label`, `google_gmail_send`
+**Gmail (6):** `google_gmail_search`, `google_gmail_read`, `google_gmail_list_unread`, `google_gmail_list_by_label`, `google_gmail_get_attachment`, `google_gmail_send`
 
 **Calendar (5):** `google_calendar_list_events`, `google_calendar_create_event`, `google_calendar_update_event`, `google_calendar_delete_event`, `google_calendar_find_next_meeting`
 

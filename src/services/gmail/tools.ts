@@ -3,6 +3,10 @@
  * 5 tools: search, read, list_unread, list_by_label, send
  */
 
+import { mkdir, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join, parse, resolve } from "node:path";
+
 import type { ResolvedWorkspaceConfig } from "../../config/schema.js";
 import { createAuthService } from "../../auth/google-auth.js";
 import { createGmailClient } from "./client.js";
@@ -60,6 +64,27 @@ export function approveSend(params: Record<string, unknown>) {
       allowedDecisions: ["allow-once" as const, "deny" as const],
     },
   };
+}
+
+/** Saves an attachment. The agent chooses the name, so a file that exists is never replaced: "a.pdf", "a (1).pdf". */
+export async function saveAttachment(dir: string, filename: string, bytes: Buffer): Promise<string> {
+  const name =
+    filename
+      .split(/[/\\]/)
+      .pop()! // basename only — no path traversal
+      .replace(/[\x00-\x1f]/g, "")
+      .trim() || "attachment.bin";
+  await mkdir(dir, { recursive: true });
+  const { name: stem, ext } = parse(name);
+  for (let n = 0; ; n++) {
+    const path = join(dir, n === 0 ? name : `${stem} (${n})${ext}`);
+    try {
+      await writeFile(path, bytes, { flag: "wx" });
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
 }
 
 export function buildGmailTools(
@@ -252,6 +277,57 @@ export function buildGmailTools(
           );
         } catch (error) {
           return errorResult(normalizeGoogleError(error, "Gmail", "send email"));
+        }
+      },
+    },
+
+    {
+      name: "google_gmail_get_attachment",
+      label: "Get Gmail Attachment",
+      description:
+        "Download an email attachment by message ID and attachment ID (both are listed by google_gmail_read). Saves the file under the configured downloads directory and returns the saved path.",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        required: ["messageId", "attachmentId", "filename"],
+        properties: {
+          messageId: {
+            type: "string",
+            description: "The Gmail message ID that contains the attachment.",
+          },
+          attachmentId: {
+            type: "string",
+            description: "The attachment ID (from google_gmail_read output).",
+          },
+          filename: {
+            type: "string",
+            description:
+              "Filename to save as (from google_gmail_read output). Sanitized to a safe basename.",
+          },
+        },
+      },
+      execute: async (_id, params) => {
+        try {
+          const MAX_BYTES = 25 * 1024 * 1024; // 25 MB cap
+          const client = await getGmailClient(config);
+          const messageId = String(params.messageId);
+          const attachmentId = String(params.attachmentId);
+          const buf = await client.getAttachment(messageId, attachmentId);
+          if (buf.length > MAX_BYTES) {
+            return errorResult(
+              `Attachment too large: ${buf.length} bytes (max ${MAX_BYTES}).`,
+            );
+          }
+
+          const dir = resolve(config.downloadsDir ?? join(homedir(), "Downloads"));
+          const filePath = await saveAttachment(dir, String(params.filename), buf);
+          return textResult(
+            `Attachment saved: ${filePath} (${buf.length} bytes, ${params.filename}).`,
+          );
+        } catch (error) {
+          return errorResult(
+            normalizeGoogleError(error, "Gmail", "get attachment"),
+          );
         }
       },
     },

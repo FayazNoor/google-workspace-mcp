@@ -85,6 +85,7 @@ Then via your chat channel:
 |----------|------|----------|-------------|
 | `credentialsPath` | string | Yes | Path to Google OAuth client credentials JSON |
 | `tokenPath` | string | Yes | Path where OAuth tokens are stored |
+| `downloadsDir` | string | No | Folder for downloaded attachments (defaults to `~/Downloads`) |
 | `oauthRedirectUri` | string | No | Override redirect URI (defaults to credentials file value) |
 | `services` | object | No | Per-service configuration (see below) |
 
@@ -126,7 +127,7 @@ All config properties can be overridden via environment variables:
 | `google_workspace_complete_auth` | Exchange authorization code for tokens |
 | `google_workspace_auth_status` | Check auth state, enabled services, scope gaps |
 
-### Gmail (5 tools)
+### Gmail (6 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -134,6 +135,7 @@ All config properties can be overridden via environment variables:
 | `google_gmail_read` | Read a specific email by ID |
 | `google_gmail_list_unread` | List unread inbox messages |
 | `google_gmail_list_by_label` | List messages by label |
+| `google_gmail_get_attachment` | Save an attachment to the downloads folder |
 | `google_gmail_send` | Send an email (asks for your approval, blocked in read-only mode) |
 
 ### Calendar (5 tools)
@@ -217,7 +219,7 @@ If you're currently using separate Gmail and Calendar plugins:
 
 - [Setup Guide](docs/setup-guide.md) — Step-by-step deployment
 - [Google Cloud Setup](docs/google-cloud-setup.md) — GCP project and OAuth configuration
-- [Service Reference](docs/service-reference.md) — All 24 tools with parameters and examples
+- [Service Reference](docs/service-reference.md) — All 25 tools with parameters and examples
 - [Troubleshooting](docs/troubleshooting.md) — Common issues and solutions
 - [Config Example](examples/openclaw.config.example.jsonc) — Full annotated config
 - [Minimal Setup](examples/minimal-setup.md) — Gmail-only quickstart
