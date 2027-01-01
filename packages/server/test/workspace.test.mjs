@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { openAccounts, UserError } from "../dist/accounts.js";
-import { openWorkspace } from "../dist/workspace.js";
+import { listTools, openWorkspace } from "../dist/workspace.js";
 import { TABLE } from "./everyday-calls.mjs";
 import { fakeGoogle } from "./fake-google.mjs";
 
@@ -16,7 +16,7 @@ const text = (outcome) => outcome.result.content.map((part) => part.text).join("
 const says = (message) => (error) => error instanceof UserError && error.message === message;
 
 /** A workspace with these accounts: `{ default: ["gmail"] }` may change Gmail and read everything. */
-async function setUp(t, accounts = { default: CHANGES }) {
+async function setUp(t, accounts = { default: CHANGES }, options = {}) {
   const google = fakeGoogle();
   const dir = await mkdtemp(join(tmpdir(), "gwm-"));
   const store = openAccounts(dir, google.fetch);
@@ -29,7 +29,7 @@ async function setUp(t, accounts = { default: CHANGES }) {
       tokens: { access: `token-${name}`, refresh: "refresh-0", expiresAt: Date.now() + 3_600_000 },
     });
   }
-  const workspace = await openWorkspace({ dir, http: google.fetch });
+  const workspace = await openWorkspace({ dir, http: google.fetch, ...options });
   t.after(() => workspace.close());
   const call = (name, args = {}, options = {}) => workspace.call(name, args, { forms: true, ...options });
   const names = async () => (await workspace.tools()).map((tool) => tool.name);
@@ -198,4 +198,37 @@ test("a new sign-in is noticed without a restart", async (t) => {
   const [account] = await store.list();
   await store.save({ ...account, write: ["gmail"] });
   assert.ok((await names()).includes("gmail_send"));
+});
+
+test("a prefix stands before every name, in the list, in calls and in hints", async (t) => {
+  const { call, workspace } = await setUp(t, undefined, { prefix: "google_" });
+  const tools = await workspace.tools();
+  assert.deepEqual(tools.map((tool) => tool.name).slice(0, 2), ["google_gmail_search", "google_gmail_read"]);
+  assert.match(tools.find((tool) => tool.name === "google_run_read_function").description, /See google_find_function\./);
+  assert.equal(text(await call("google_gmail_search", { query: "x" })), '{"did":"gmail.search_threads"}');
+  const wrong = call("google_run_read_function", { function: "gmail.trash_thread", arguments: {} });
+  await assert.rejects(wrong, says("gmail.trash_thread changes something. Use google_run_write_function."));
+});
+
+test("the settings of the app can turn off more than the account does", async (t) => {
+  const permits = (service, writes) => service !== "drive" && !(service === "calendar" && writes);
+  const { google, names, call } = await setUp(t, undefined, { permits });
+  const list = await names();
+  for (const name of ["drive_search", "drive_create", "calendar_create"]) assert.ok(!list.includes(name), name);
+  for (const name of ["calendar_events", "gmail_send"]) assert.ok(list.includes(name), name);
+
+  await assert.rejects(call("calendar_create", {}), says("Changes in calendar are turned off in the settings of this app."));
+  await assert.rejects(call("drive_read", { file_id: "f1" }), says("drive is turned off in the settings of this app."));
+  const direct = call("run_write_function", { function: "calendar.delete_event", arguments: {} });
+  await assert.rejects(direct, says("Changes in calendar are turned off in the settings of this app."));
+  const hidden = call("run_read_function", { function: "drive.search_files", arguments: {} });
+  await assert.rejects(hidden, says("drive is turned off in the settings of this app."));
+  assert.deepEqual(google.calls, []);
+});
+
+test("an app can show the tools before anything is loaded", () => {
+  const names = (may) => listTools(may, "google_").map((tool) => tool.name);
+  assert.equal(names(() => true).length, 20);
+  assert.ok(names(() => true).every((name) => name.startsWith("google_")));
+  assert.ok(!names((_, writes) => !writes).includes("google_run_write_function"));
 });

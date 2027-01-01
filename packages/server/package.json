@@ -34,7 +34,7 @@
   "scripts": {
     "build": "tsc",
     "test": "npm run build && node --test \"test/*.test.mjs\"",
-    "prepublishOnly": "npm run build"
+    "prepack": "rm -rf dist && npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.6.0",

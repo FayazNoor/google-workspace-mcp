@@ -1,246 +1,105 @@
-# @fayaznoor/openclaw-google-workspace
+# Google Workspace for OpenClaw
 
-All-in-one Google Workspace plugin for [OpenClaw](https://openclaw.ai). One plugin, one OAuth flow, six Google services.
+Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts for your [OpenClaw](https://openclaw.ai) agent. The plugin uses Google's own MCP servers, as [Google's terms for AI tools](https://workspace.google.com/terms/ai-tools/) require from 1 February 2027. Versions 0.x do not.
 
-**Gmail** | **Calendar** | **Drive** | **Contacts** | **Tasks** | **Sheets**
+You do not use OpenClaw? The same tools work in every app that speaks MCP: [@fayaznoor/google-workspace-mcp](https://www.npmjs.com/package/@fayaznoor/google-workspace-mcp).
 
-> **Google's rule for AI agents:** from 1 February 2027, [Google's terms](https://workspace.google.com/terms/ai-tools/) require AI agents to reach Workspace data through Google's own MCP servers or command line. This version calls Google's APIs directly, so agent use after that date is outside those terms, unless a Workspace administrator has turned on the [internal-use exception](https://developers.google.com/workspace/guides/quota-usage-tiers) for your project. A version built on Google's MCP servers is planned.
+## Set up
 
-## Why This Plugin
-
-Setting up Google integrations in OpenClaw typically requires installing 3+ separate plugins, each with its own OAuth flow, token management, and configuration. This creates friction during client deployments:
-
-- Multiple `openclaw plugins install` commands
-- Separate OAuth authorization for each service
-- Different config schemas that conflict
-- No shared token management
-
-**This plugin solves that.** One install, one OAuth flow, one config block. Services are toggled on/off with a boolean.
-
-## Quick Start
-
-### 1. Install
+**1. Install the plugin.**
 
 ```bash
 openclaw plugins install @fayaznoor/openclaw-google-workspace
 ```
 
-### 2. Set up Google Cloud (one-time)
-
-Create a Google Cloud project with the APIs you need enabled, then download OAuth Desktop Client credentials. See [docs/google-cloud-setup.md](docs/google-cloud-setup.md) for the full walkthrough.
-
-### 3. Place credentials
+**2. Sign in to Google.** Do this on the computer where the OpenClaw gateway runs, and as the same user.
 
 ```bash
-mkdir -p ~/.openclaw/secrets
-cp client_secret_*.json ~/.openclaw/secrets/google-oauth.json
-chmod 600 ~/.openclaw/secrets/google-oauth.json
+npx -y @fayaznoor/google-workspace-mcp login --write gmail,calendar
 ```
 
-### 4. Configure `openclaw.json`
+The command opens Google's page for your own key and then the sign-in. Nothing secret goes through the chat. Without `--write`, the agent can only read. You can allow more services later by running the command again.
+
+**3. Allow the tools.** Add the plugin to `openclaw.json`:
+
+```json
+{
+  "tools": { "alsoAllow": ["openclaw-google-workspace"] }
+}
+```
+
+To allow them for one agent only, put this under `agents.entries.<agent>.tools`. If you use `tools.allow`, add the plugin there instead.
+
+Then ask your agent: *"What is in my inbox today?"*
+
+## When the agent wants to send something
+
+Google asks you before an email or an invitation goes to somebody else, before a file is shared, and before something moves to the trash. OpenClaw shows you Google's question in the chat where you gave the order:
+
+> **Google asks: Send an email**
+> Invoice · To: sara@example.com · I will bring the signed copy.
+> `Allow once` `Always` `Deny`
+
+- The prompt always shows every address in full. If they do not all fit, the plugin refuses and the agent has to send in smaller groups.
+- "Always" means the smallest permission that Google offers, for example for this recipient only. The prompt says which one. You can [take it back](https://developers.google.com/workspace/guides/mcp-elicitation) at any time, and it ends after 90 days.
+- Agents that run on a schedule cannot show a prompt. They can read, save drafts, and do what you have allowed with "Always".
+- What affects only you happens without a question, for example a private event or an email to yourself.
+
+## Settings
+
+Everything is on by default, within the rights of your sign-in. You can turn off a service, or its changes, for OpenClaw:
 
 ```json
 {
   "plugins": {
-    "allow": ["openclaw-google-workspace"],
     "entries": {
       "openclaw-google-workspace": {
         "enabled": true,
         "config": {
-          "credentialsPath": "./secrets/google-oauth.json",
-          "tokenPath": "./secrets/google-tokens.json",
           "services": {
-            "gmail": { "enabled": true },
-            "calendar": { "enabled": true },
-            "drive": { "enabled": true, "readOnly": true }
+            "drive": { "readOnly": true },
+            "contacts": { "enabled": false }
           }
         }
       }
     }
-  },
-  "tools": {
-    "allow": ["openclaw-google-workspace"]
   }
 }
 ```
 
-### 5. Restart, authorize, use
+The services are `gmail`, `calendar`, `drive`, `docs`, `sheets`, `slides`, `chat`, `tasks` and `contacts`. Environment variables win over the file, for example `GOOGLE_WORKSPACE_DRIVE_READ_ONLY=true` or `GOOGLE_WORKSPACE_CONTACTS_ENABLED=false`.
 
-```bash
-openclaw gateway restart
-```
+Several Google accounts work side by side: run the `login` command again with `--account work`.
 
-Then via your chat channel:
+## Coming from version 0.x
 
-> "Run google_workspace_begin_auth"
-> *(click URL, sign in, grant consent, copy code)*
-> "Run google_workspace_complete_auth with code 4/0AXY..."
-> "What's in my inbox?"
+1. Stop the gateway, run `openclaw plugins update openclaw-google-workspace`, and start the gateway again.
+2. Sign in once with the command above. Google wants a key that is marked for AI agents, so the old one does not work here.
+3. If you allowed single tools by name, look at the new names:
 
-## Configuration Reference
+| Before | Now |
+|---|---|
+| `google_gmail_list_unread`, `google_gmail_list_by_label` | `google_gmail_search` with `is:unread` or `label:name` |
+| `google_gmail_get_attachment` | not possible with Google's servers |
+| `google_calendar_list_events`, `google_calendar_find_next_meeting` | `google_calendar_events` |
+| `google_calendar_create_event`, `google_calendar_update_event` | `google_calendar_create`, `google_calendar_update` |
+| `google_calendar_delete_event`, `google_tasks_complete` | `google_run_write_function` |
+| `google_drive_read_file`, `google_drive_create_file` | `google_drive_read`, `google_drive_create` |
+| `google_drive_list_files` | `google_drive_search`, or `google_run_read_function` |
+| `google_contacts_get` | `google_contacts_search` |
+| `google_tasks_create` | `google_tasks_add` |
+| `google_workspace_begin_auth` and the other two | the `login` command |
+| | `google_ask_user` is new. Without it, nothing can be approved |
 
-### Top-level Config
+Your old settings stay valid. Only `enabled` and `readOnly` still have an effect, and the log names the others. When everything works, delete the old files (`credentialsPath` and `tokenPath`) and remove the old access in [your Google account](https://myaccount.google.com/connections).
 
-| Property | Type | Required | Description |
-|----------|------|----------|-------------|
-| `credentialsPath` | string | Yes | Path to Google OAuth client credentials JSON |
-| `tokenPath` | string | Yes | Path where OAuth tokens are stored |
-| `downloadsDir` | string | No | Folder for downloaded attachments (defaults to `~/Downloads`) |
-| `oauthRedirectUri` | string | No | Override redirect URI (defaults to credentials file value) |
-| `services` | object | No | Per-service configuration (see below) |
+Your company has Google's [internal-use exception](https://developers.google.com/workspace/guides/quota-usage-tiers)? Then you can stay on version 0.4, which calls Google's APIs directly.
 
-### Service Configuration
+## Limits
 
-| Service | Default Enabled | Default ReadOnly | Properties |
-|---------|:-:|:-:|---|
-| `gmail` | true | false | `enabled`, `readOnly`, `confirmSend`, `maxSearchResults` |
-| `calendar` | true | false | `enabled`, `readOnly`, `confirmWrites`, `defaultCalendarId`, `defaultTimeZone`, `upcomingWindowDays` |
-| `drive` | true | **true** | `enabled`, `readOnly`, `maxSearchResults` |
-| `contacts` | **false** | — | `enabled`, `maxSearchResults` |
-| `tasks` | **false** | — | `enabled` |
-| `sheets` | **false** | true | `enabled`, `readOnly` |
+- Email attachments are listed by name, but cannot be opened. Google's server does not offer it.
+- Google Forms, and creating or editing contacts, are not possible.
+- Google allows [5,000 requests a day](https://developers.google.com/workspace/guides/quota-usage-tiers) for each service without a billing account. Some functions count more than once.
+- An agent that can run commands on the same computer, as the same user, could read your sign-in. Give such an agent reading rights only, or run it in a sandbox.
 
-### Environment Variable Overrides
-
-All config properties can be overridden via environment variables:
-
-| Variable | Overrides |
-|----------|-----------|
-| `GOOGLE_WORKSPACE_CREDENTIALS_PATH` | `credentialsPath` |
-| `GOOGLE_WORKSPACE_TOKEN_PATH` | `tokenPath` |
-| `GOOGLE_WORKSPACE_OAUTH_REDIRECT_URI` | `oauthRedirectUri` |
-| `GOOGLE_WORKSPACE_GMAIL_ENABLED` | `services.gmail.enabled` |
-| `GOOGLE_WORKSPACE_GMAIL_CONFIRM_SEND` | `services.gmail.confirmSend` |
-| `GOOGLE_WORKSPACE_CALENDAR_ENABLED` | `services.calendar.enabled` |
-| `GOOGLE_WORKSPACE_CALENDAR_CONFIRM_WRITES` | `services.calendar.confirmWrites` |
-| `GOOGLE_WORKSPACE_DRIVE_ENABLED` | `services.drive.enabled` |
-| `GOOGLE_WORKSPACE_CONTACTS_ENABLED` | `services.contacts.enabled` |
-| `GOOGLE_WORKSPACE_TASKS_ENABLED` | `services.tasks.enabled` |
-| `GOOGLE_WORKSPACE_SHEETS_ENABLED` | `services.sheets.enabled` |
-
-## Available Tools
-
-### Authentication (3 tools — always available)
-
-| Tool | Description |
-|------|-------------|
-| `google_workspace_begin_auth` | Generate OAuth URL for all enabled services |
-| `google_workspace_complete_auth` | Exchange authorization code for tokens |
-| `google_workspace_auth_status` | Check auth state, enabled services, scope gaps |
-
-### Gmail (6 tools)
-
-| Tool | Description |
-|------|-------------|
-| `google_gmail_search` | Search messages using Gmail search syntax |
-| `google_gmail_read` | Read a specific email by ID |
-| `google_gmail_list_unread` | List unread inbox messages |
-| `google_gmail_list_by_label` | List messages by label |
-| `google_gmail_get_attachment` | Save an attachment to the downloads folder |
-| `google_gmail_send` | Send an email (asks for your approval, blocked in read-only mode) |
-
-### Calendar (5 tools)
-
-| Tool | Description |
-|------|-------------|
-| `google_calendar_list_events` | List upcoming events |
-| `google_calendar_create_event` | Create event (asks for your approval) |
-| `google_calendar_update_event` | Update event (asks for your approval) |
-| `google_calendar_delete_event` | Delete event (asks for your approval) |
-| `google_calendar_find_next_meeting` | Find next meeting today |
-
-### Drive (4 tools)
-
-| Tool | Description |
-|------|-------------|
-| `google_drive_list_files` | List files in a folder |
-| `google_drive_read_file` | Read file content or metadata |
-| `google_drive_search` | Full-text search across Drive |
-| `google_drive_create_file` | Create a file (blocked in read-only mode) |
-
-### Contacts (2 tools)
-
-| Tool | Description |
-|------|-------------|
-| `google_contacts_search` | Search contacts by name/email |
-| `google_contacts_get` | Get a specific contact |
-
-### Tasks (3 tools)
-
-| Tool | Description |
-|------|-------------|
-| `google_tasks_list` | List tasks |
-| `google_tasks_create` | Create a task |
-| `google_tasks_complete` | Mark task as completed |
-
-### Sheets (2 tools)
-
-| Tool | Description |
-|------|-------------|
-| `google_sheets_read` | Read data from a spreadsheet |
-| `google_sheets_write` | Write data (blocked in read-only mode) |
-
-## Authentication
-
-All services share a single Google OAuth2 flow. Scopes are computed dynamically based on which services are enabled:
-
-| Service | Read-Only Scope | Read-Write Scope |
-|---------|----------------|-----------------|
-| Gmail | `gmail.readonly` | `gmail.modify` + `gmail.send` |
-| Calendar | `calendar.events.readonly` | `calendar.events` |
-| Drive | `drive.readonly` | `drive.readonly` + `drive.file` |
-| Contacts | `contacts.readonly` | `contacts.readonly` |
-| Tasks | — | `tasks` |
-| Sheets | `spreadsheets.readonly` | `spreadsheets` |
-
-**Token management:**
-- Tokens stored securely with `chmod 600` permissions
-- Auto-refresh when access token expires
-- Incremental scope addition when enabling new services (`include_granted_scopes: true`)
-
-**Adding services later:** Enable the service in config, restart gateway, run `begin_auth` again. The OAuth URL requests the new scopes while preserving existing grants.
-
-## Coexistence with Other Plugins
-
-This plugin uses **tool-based** Gmail integration (search, read, send on demand). It does **not** replace the `@mcinteerj/openclaw-gmail` **channel plugin** which provides inbound email polling and auto-replies. Both can be installed simultaneously — they use different tool names and serve different purposes.
-
-Similarly, this plugin's calendar tools use the `google_calendar_*` prefix and will not conflict with the standalone `openclaw-google-calendar` plugin if both are installed.
-
-## Migration from Existing Plugins
-
-If you're currently using separate Gmail and Calendar plugins:
-
-1. Install this plugin alongside existing ones
-2. Verify it works with your Google account
-3. Disable the old plugins in `openclaw.json` (`"enabled": false`)
-4. Remove old plugins from `plugins.allow` and `tools.allow`
-5. Restart gateway
-
-## Documentation
-
-- [Setup Guide](docs/setup-guide.md) — Step-by-step deployment
-- [Google Cloud Setup](docs/google-cloud-setup.md) — GCP project and OAuth configuration
-- [Service Reference](docs/service-reference.md) — All 25 tools with parameters and examples
-- [Troubleshooting](docs/troubleshooting.md) — Common issues and solutions
-- [Config Example](examples/openclaw.config.example.jsonc) — Full annotated config
-- [Minimal Setup](examples/minimal-setup.md) — Gmail-only quickstart
-- [Full Setup](examples/full-setup.md) — All services enabled
-
-## Development
-
-```bash
-# Clone and install
-git clone https://github.com/FayazNoor/openclaw-google-workspace.git
-cd openclaw-google-workspace
-npm install
-
-# Build and run the tests
-npm test
-
-# Local install for testing
-openclaw plugins install .
-```
-
-## License
-
-MIT
+Questions and problems: [GitHub issues](https://github.com/FayazNoor/openclaw-google-workspace/issues). License: MIT.

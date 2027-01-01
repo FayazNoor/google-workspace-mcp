@@ -1,213 +1,284 @@
-// Runs the compiled plugin against stand-ins for OpenClaw and Google. Nothing leaves this machine.
+// Plays OpenClaw: registers the compiled plugin, asks its hook, lets the user decide and runs the tool.
+// Google is a stand-in. Nothing leaves this machine.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 
-import { getRequiredScopes } from "../dist/src/auth/google-auth.js";
-import { resolvePluginConfig } from "../dist/src/config/schema.js";
-import plugin from "../dist/src/index.js";
-import { createCalendarClient } from "../dist/src/services/calendar/client.js";
-import { nameEvent } from "../dist/src/services/calendar/tools.js";
-import { createGmailClient } from "../dist/src/services/gmail/client.js";
-import { saveAttachment } from "../dist/src/services/gmail/tools.js";
+import { fromJsonSchema } from "@modelcontextprotocol/server";
 
-const readJson = (name) => JSON.parse(readFileSync(new URL(`../${name}`, import.meta.url), "utf8"));
+import { fakeGoogle, FORM } from "../../server/test/fake-google.mjs";
 
-/** Registers the plugin and returns the tools and hooks that OpenClaw would receive. */
-function load({ gmail = {}, calendar = {} } = {}) {
-  const services = Object.fromEntries(["drive", "contacts", "tasks", "sheets"].map((name) => [name, { enabled: true }]));
-  const tools = [];
+process.env.GOOGLE_WORKSPACE_MCP_HOME = await mkdtemp(join(tmpdir(), "gwo-"));
+const { openAccounts } = await import("../../server/dist/accounts.js");
+const { listTools } = await import("@fayaznoor/google-workspace-mcp");
+const { default: plugin } = await import("../dist/index.js");
+
+const SERVICES = ["gmail", "calendar", "drive", "docs", "sheets", "slides", "tasks", "people"];
+await openAccounts(process.env.GOOGLE_WORKSPACE_MCP_HOME).save({
+  name: "default",
+  client: { id: "id", secret: "secret" },
+  read: SERVICES,
+  write: SERVICES.slice(0, -1),
+  tokens: { access: "access-1", refresh: "refresh-1", expiresAt: Date.now() + 3_600_000 },
+});
+
+let google;
+beforeEach(() => {
+  google = fakeGoogle();
+  globalThis.fetch = google.fetch;
+});
+
+const manifest = JSON.parse(await readFile(new URL("../openclaw.plugin.json", import.meta.url), "utf8"));
+const EMAIL = { to: ["sara@example.com"], subject: "Invoice", body: "I will bring the signed copy." };
+const TRASH = { function: "gmail.trash_thread", arguments: { threadId: "t1" } };
+const textOf = (result) => result.content.map((part) => part.text).join("");
+const nextTurn = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+/** The plugin as OpenClaw holds it. */
+function load(pluginConfig = {}) {
+  const warnings = [];
   const hooks = {};
+  let build;
+  let options;
   plugin.register({
-    pluginConfig: {
-      services: { ...services, gmail: { enabled: true, ...gmail }, calendar: { enabled: true, ...calendar } },
+    pluginConfig,
+    registrationMode: "full",
+    logger: { warn: (message) => warnings.push(message) },
+    registerTool: (factory, given) => {
+      build = factory;
+      options = given;
     },
-    registerTool: (tool) => tools.push(tool),
     on: (name, handler) => {
       hooks[name] = handler;
     },
   });
-  /** What OpenClaw does with a call: nothing (undefined), ask the user, or block it. */
-  const before = async (toolName, params = {}) => hooks.before_tool_call?.({ toolName, params });
-  return { tools, before };
+  const tools = () => build({});
+  const names = () => tools().map((tool) => tool.name);
+  const run = (name, params) => tools().find((tool) => tool.name === name).execute("call-1", params);
+  const ask = async (toolName, params) => hooks.before_tool_call({ toolName, params });
+
+  /** One tool call, as OpenClaw handles it. */
+  async function use(name, params, decision) {
+    const { block, blockReason, requireApproval } = (await ask(name, params)) ?? {};
+    if (block) return { blocked: blockReason };
+    if (requireApproval) {
+      assert.ok(requireApproval.allowedDecisions.includes(decision), `"${decision}" is not offered`);
+      await requireApproval.onResolution(decision);
+      if (!decision.startsWith("allow")) return { prompt: requireApproval, blocked: decision };
+    }
+    return { prompt: requireApproval, result: await run(name, params) };
+  }
+
+  /** Starts an action that Google asks about, and returns the ID of the question. */
+  async function question(name = "google_gmail_send", params = EMAIL) {
+    const { prompt, result } = await use(name, params);
+    assert.equal(prompt, undefined);
+    return { id: textOf(result).match(/id "(\w+)"/)[1] };
+  }
+  return { tools, names, run, ask, use, question, hooks, warnings, options };
 }
 
-/** Sends an email and returns the header block that Google would receive. */
-async function sentHeaders(email) {
-  let message;
-  const google = {
-    request: async ({ data }) => {
-      message = Buffer.from((typeof data === "string" ? JSON.parse(data) : data).raw, "base64url").toString("utf8");
-      return { data: { id: "m1", threadId: "t1" }, headers: {}, status: 200 };
+test("the tools are the same as everywhere, with google_ in front, and the manifest declares exactly these", async () => {
+  const { names, options } = load();
+  assert.equal(names().length, 21);
+  assert.ok(names().every((name) => name.startsWith("google_")));
+  assert.deepEqual([...options.names].sort(), [...manifest.contracts.tools].sort());
+  assert.deepEqual([...names()].sort(), [...manifest.contracts.tools].sort());
+  // An update must not show somebody's email to an agent that was not allowed to read it before.
+  assert.equal(options.optional, true);
+  assert.deepEqual(Object.keys(manifest.toolMetadata), manifest.contracts.tools);
+});
+
+test("the manifest lets OpenClaw repeat only what reads", () => {
+  const writes = new Set(listTools(() => true, "google_").filter((tool) => tool.writes).map((tool) => tool.name)).add("google_ask_user");
+  for (const [name, { optional, replaySafe = false, sideEffecting = false }] of Object.entries(manifest.toolMetadata)) {
+    assert.deepEqual({ optional, replaySafe, sideEffecting }, { optional: true, replaySafe: !writes.has(name), sideEffecting: writes.has(name) }, name);
+  }
+});
+
+test("the list soon names Google's other functions", async () => {
+  const { tools, hooks } = load();
+  const lookUp = () => tools().find((tool) => tool.name === "google_find_function").description;
+  assert.doesNotMatch(lookUp(), /trash_thread/);
+  await hooks.gateway_start();
+  assert.match(lookUp(), /trash_thread/);
+});
+
+test("reading needs no approval, and its text counts as text from outside", async () => {
+  const { tools, use } = load();
+  const { prompt, result } = await use("google_gmail_search", { query: "is:unread" });
+  assert.equal(prompt, undefined);
+  assert.equal(textOf(result), '{"did":"gmail.search_threads"}');
+  assert.ok(tools().every((tool) => tool.resultContentSource === "network"));
+});
+
+test("a change that Google does not ask about runs once", async () => {
+  const { use } = load();
+  const { prompt } = await use("google_gmail_draft", EMAIL);
+  assert.equal(prompt, undefined);
+  assert.deepEqual(google.calls.map(({ id }) => id), ["gmail.create_draft"]);
+});
+
+test("Google's question becomes a prompt, and only the user's yes sends the email", async () => {
+  const { use, question } = load();
+  const { id } = await question();
+  assert.deepEqual(google.calls.map(({ answer }) => answer), [undefined]);
+
+  const { prompt, result } = await use("google_ask_user", { id }, "allow-once");
+  assert.equal(prompt.title, "Google asks: Send an email");
+  assert.equal(
+    prompt.description,
+    "Invoice · To: sara@example.com · I will bring the signed copy. Allow google-workspace-mcp to use send_message for this recipient?" +
+      ' "Always" means: Always allow for this recipient.',
+  );
+  assert.deepEqual(prompt.allowedDecisions, ["allow-once", "allow-always", "deny"]);
+  assert.equal(textOf(result), '{"did":"gmail.send_message"}');
+
+  const [first, second] = google.calls;
+  assert.equal(google.calls.length, 2);
+  assert.deepEqual(second.args, first.args);
+  assert.equal(second.state, "opaque-state");
+  assert.deepEqual(second.answer, { action: "accept", content: { approval_choice: "ALLOW_ONCE" } });
+  assert.match((await use("google_ask_user", { id })).blocked, /no open question/);
+});
+
+test("after a no nothing is sent, and the question is closed", async () => {
+  const { use, question } = load();
+  const { id } = await question();
+  assert.equal((await use("google_ask_user", { id }, "deny")).blocked, "deny");
+  assert.match((await use("google_ask_user", { id })).blocked, /no open question/);
+  assert.equal(google.calls.length, 1);
+});
+
+test('"always" picks the narrowest permission that Google offers', async () => {
+  const { use, question } = load();
+  const { id } = await question();
+  await use("google_ask_user", { id }, "allow-always");
+  assert.equal(google.calls[1].answer.content.approval_choice, "ALLOW_AUDIENCE_ALWAYS");
+});
+
+test('"always" is not offered when Google does not offer it', async () => {
+  const choice = { type: "string", enum: ["ALLOW_ONCE", "DENY_ONCE"], enumNames: ["Allow once", "Don't allow"] };
+  google.form = { message: "Move to trash?", requestedSchema: { type: "object", properties: { approval_choice: choice }, required: ["approval_choice"] } };
+  google.asks.add("gmail.trash_thread");
+  const { ask, question } = load();
+  const { requireApproval } = await ask("google_ask_user", await question("google_run_write_function", TRASH));
+  assert.deepEqual(requireApproval.allowedDecisions, ["allow-once", "deny"]);
+  assert.equal(requireApproval.description, "Move to trash?");
+});
+
+test("without the user's yes, the tool does nothing, even if the hook was skipped", async () => {
+  const { run, ask, question } = load();
+  const { id } = await question();
+  await assert.rejects(run("google_ask_user", { id }), /user has not agreed/);
+  // The prompt was shown, and nobody answered.
+  const { requireApproval } = await ask("google_ask_user", { id });
+  await requireApproval.onResolution("timeout");
+  await assert.rejects(run("google_ask_user", { id }), /user has not agreed/);
+  assert.equal(google.calls.length, 1);
+});
+
+test("nobody can be hidden behind a long text", async () => {
+  const { ask, question } = load();
+  const hidden = { to: ["sara@example.com"], bcc: ["Boss <boss@example.com>"], subject: "x", body: "y" };
+  const [first, second] = [await question("google_gmail_send", hidden), FORM];
+  const short = (await ask("google_ask_user", first)).requireApproval.description;
+  assert.match(short, /^2 people: sara@example\.com, boss@example\.com\. Invoice/);
+
+  google.form = { ...second, message: `${"long ".repeat(200)} To: sara@example.com` };
+  const long = (await ask("google_ask_user", await question())).requireApproval.description;
+  assert.match(long, /^1 person: sara@example\.com\. long long/);
+  assert.match(long, /… "Always" means: Always allow for this recipient\.$/);
+  assert.equal(long.length, 512);
+});
+
+test("an address that only looks like one in the text is shown too", async () => {
+  google.form = { ...FORM, message: "To: xsara@example.com" };
+  const { ask, question } = load();
+  const params = { to: ["xsara@example.com", "sara@example.com"], subject: "x", body: "y" };
+  const { requireApproval } = await ask("google_ask_user", await question("google_gmail_send", params));
+  assert.match(requireApproval.description, /^2 people: xsara@example\.com, sara@example\.com\./);
+});
+
+test("more people than a prompt can show are refused", async () => {
+  const { use, question } = load();
+  const to = Array.from({ length: 41 }, (_, i) => `person${i}@example.com`);
+  const { blocked } = await use("google_ask_user", await question("google_gmail_send", { ...EMAIL, to }));
+  assert.equal(blocked, "A prompt cannot show all 41 people. Try again with fewer at a time.");
+});
+
+test("a question that OpenClaw cannot show is not asked", async () => {
+  google.form = { message: "Your birthday?", requestedSchema: { type: "object", properties: { day: { type: "string" } } } };
+  const { use, question } = load();
+  assert.match((await use("google_ask_user", await question())).blocked, /cannot show/);
+});
+
+test("another function is named by its ID", async () => {
+  google.asks.add("gmail.trash_thread");
+  const { ask, question } = load();
+  const { requireApproval } = await ask("google_ask_user", await question("google_run_write_function", TRASH));
+  assert.equal(requireApproval.title, "Google asks: gmail.trash_thread");
+});
+
+test("a failed call is marked as failed", async () => {
+  google.answers["gmail.search_threads"] = { content: [{ type: "text", text: "Invalid query" }], isError: true };
+  await assert.rejects(load().run("google_gmail_search", { query: "x" }), /^Error: Invalid query$/);
+});
+
+test("the settings of 0.4.0 are still valid, and two of them still have an effect", async () => {
+  const old = {
+    credentialsPath: "./a.json",
+    tokenPath: "./b.json",
+    oauthRedirectUri: "http://127.0.0.1:3000/oauth2callback",
+    downloadsDir: "./files",
+    services: {
+      gmail: { enabled: true, readOnly: true, confirmSend: true, maxSearchResults: 20 },
+      calendar: { enabled: false, readOnly: false, confirmWrites: true, defaultCalendarId: "primary", defaultTimeZone: "Asia/Karachi", upcomingWindowDays: 7 },
+      drive: { enabled: true, readOnly: true, maxSearchResults: 20 },
+      contacts: { enabled: false, maxSearchResults: 10 },
+      tasks: { enabled: true },
+      sheets: { enabled: true, readOnly: true },
     },
   };
-  await createGmailClient(google).sendEmail({ to: "a@example.com", subject: "Hi", body: "Hi", ...email });
-  return message.split("\r\n\r\n")[0];
-}
+  const { issues } = await fromJsonSchema(manifest.configSchema)["~standard"].validate(old);
+  assert.equal(issues, undefined);
 
-for (const field of ["to", "cc", "bcc", "subject"]) {
-  test(`a line break in "${field}" cannot add a header`, async () => {
-    const headers = await sentHeaders({ [field]: "b@example.com\r\nX-Injected: yes" });
-    assert.doesNotMatch(headers, /^X-Injected:/m);
-  });
-}
-
-test("a long non-English subject arrives unchanged", async () => {
-  const subject = "Grüße aus Peshawar, آج کی میٹنگ کا خلاصہ اور اگلے ہفتے کا منصوبہ 📅";
-  const headers = await sentHeaders({ subject });
-  const words = [...headers.matchAll(/=\?UTF-8\?B\?([^?]*)\?=/g)];
-  assert.equal(words.map((word) => Buffer.from(word[1], "base64").toString("utf8")).join(""), subject);
-  assert.ok(words.every((word) => word[0].length <= 75), "RFC 2047 allows 75 characters for each encoded word");
+  const { names, run, warnings, hooks } = load(old);
+  await hooks.gateway_start();
+  for (const name of ["gmail_search", "drive_read", "tasks_add", "sheets_read"]) assert.ok(names().includes(`google_${name}`), name);
+  for (const name of ["gmail_send", "calendar_events", "drive_create", "contacts_search", "sheets_write"]) {
+    assert.ok(!names().includes(`google_${name}`), name);
+  }
+  const around = run("google_run_read_function", { function: "calendar.list_events", arguments: {} });
+  await assert.rejects(around, /calendar is turned off in the settings/);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /credentialsPath.*services\.gmail\.confirmSend.*services\.calendar\.confirmWrites/);
+  assert.doesNotMatch(warnings[0], /enabled|readOnly/);
+  assert.deepEqual(load({ services: { gmail: { enabled: true } } }).warnings, []);
 });
 
-test("Drive with writing on can still read existing files", () => {
-  const config = resolvePluginConfig({
-    pluginConfig: { services: { drive: { enabled: true, readOnly: false } } },
-  });
-  const drive = getRequiredScopes(config).filter((scope) => scope.includes("/drive"));
-  assert.deepEqual(drive, [
-    "https://www.googleapis.com/auth/drive.readonly",
-    "https://www.googleapis.com/auth/drive.file",
-  ]);
-});
-
-test("sending an email waits for the user's approval and names every recipient", async () => {
-  const result = await load().before("google_gmail_send", {
-    to: "a@example.com, b@example.com",
-    cc: "c@example.com",
-    bcc: "d@example.com",
-    subject: "x".repeat(600),
-  });
-  const approval = result?.requireApproval;
-  assert.deepEqual(approval?.allowedDecisions, ["allow-once", "deny"]);
-  // OpenClaw cuts the description at 512 characters, so a long subject must not push a recipient out of sight.
-  const shown = approval.description.slice(0, 512);
-  for (const address of ["a@example.com", "b@example.com", "c@example.com", "d@example.com", "4 recipients"]) {
-    assert.ok(shown.includes(address), `${address} is missing from the prompt`);
+test("an environment variable can still turn a service off", async () => {
+  process.env.GOOGLE_WORKSPACE_GMAIL_ENABLED = "false";
+  process.env.GOOGLE_WORKSPACE_DRIVE_READ_ONLY = "1";
+  try {
+    const { names } = load({ services: { gmail: { enabled: true } } });
+    for (const name of ["google_gmail_search", "google_drive_create"]) assert.ok(!names().includes(name), name);
+    assert.ok(names().includes("google_drive_read"));
+  } finally {
+    delete process.env.GOOGLE_WORKSPACE_GMAIL_ENABLED;
+    delete process.env.GOOGLE_WORKSPACE_DRIVE_READ_ONLY;
   }
 });
 
-test("an email is blocked when the prompt cannot show every recipient", async () => {
-  const to = Array.from({ length: 40 }, (_, i) => `person${i}@example.com`).join(", ");
-  const result = await load().before("google_gmail_send", { to, bcc: "hidden@example.com", subject: "Hi" });
-  assert.equal(result.requireApproval, undefined);
-  assert.equal(result.block, true);
-  assert.match(result.blockReason, /41 recipients/);
-});
-
-test("reading needs no approval", async () => {
-  const { before } = load();
-  assert.ok(await before("google_gmail_send", { to: "a@example.com" }), "the approval hook is active");
-  for (const tool of ["google_gmail_read", "google_calendar_list_events"]) assert.equal(await before(tool), undefined);
-});
-
-test("a new event waits for the user's approval and names every guest", async () => {
-  const { requireApproval } = await load().before("google_calendar_create_event", {
-    summary: "Planning",
-    start: "2027-01-04T10:00:00",
-    end: "2027-01-04T11:00:00",
-    attendees: ["a@example.com", "b@example.com"],
-    description: "x".repeat(600),
-  });
-  assert.equal(requireApproval.title, "Create calendar event");
-  assert.deepEqual(requireApproval.allowedDecisions, ["allow-once", "deny"]);
-  for (const part of ["Planning", "2027-01-04T10:00:00", "2027-01-04T11:00:00", "2 guests", "a@example.com", "b@example.com"]) {
-    assert.ok(requireApproval.description.includes(part), `${part} is missing from the prompt`);
-  }
-  assert.ok(requireApproval.description.length <= 512);
-});
-
-test("an event is blocked when the prompt cannot show every guest", async () => {
-  const attendees = Array.from({ length: 40 }, (_, i) => `person${i}@example.com`);
-  const result = await load().before("google_calendar_create_event", { summary: "All", start: "2027-01-04", attendees });
-  assert.equal(result.block, true);
-  assert.match(result.blockReason, /40 guests/);
-});
-
-test("changing and deleting an event wait for approval, and say which event", async () => {
-  const { before } = load();
-  const change = await before("google_calendar_update_event", { eventId: "ev-1", start: "2027-01-05T09:00:00" });
-  assert.equal(change.requireApproval.title, "Change calendar event");
-  assert.match(change.requireApproval.description, /ev-1.*2027-01-05T09:00:00/);
-  const deletion = await before("google_calendar_delete_event", { eventId: "ev-1" });
-  assert.equal(deletion.requireApproval.title, "Delete calendar event");
-  assert.match(deletion.requireApproval.description, /ev-1/);
-});
-
-test("the prompt shows the name and time of an event that Google knows", async () => {
-  const google = { request: async () => ({ data: { summary: "Team sync", start: { dateTime: "2027-01-04T10:00:00" } }, headers: {}, status: 200 }) };
-  assert.equal(await nameEvent(async () => createCalendarClient(google), "primary", "ev-1"), '"Team sync" (2027-01-04T10:00:00)');
-  const offline = async () => { throw new Error("offline"); };
-  assert.equal(await nameEvent(offline, "primary", "ev-1"), "the event with the ID ev-1");
-});
-
-test("an agent cannot approve a calendar change by itself", async () => {
-  const { tools, before } = load();
-  const changing = tools.filter((tool) => /calendar_(create|update|delete)/.test(tool.name));
-  assert.equal(changing.length, 3);
-  for (const tool of changing) assert.equal(tool.parameters.properties.confirmed, undefined);
-  const result = await before("google_calendar_delete_event", { eventId: "ev-1", confirmed: true });
-  assert.ok(result.requireApproval);
-});
-
-test("unattended agents can switch the prompts off, for each service", async () => {
-  const event = { eventId: "ev-1" };
-  const quietMail = load({ gmail: { confirmSend: false } });
-  assert.equal(await quietMail.before("google_gmail_send", { to: "a@example.com" }), undefined);
-  assert.ok(await quietMail.before("google_calendar_delete_event", event));
-  const quietCalendar = load({ calendar: { confirmWrites: false } });
-  assert.equal(await quietCalendar.before("google_calendar_delete_event", event), undefined);
-  assert.ok(await quietCalendar.before("google_gmail_send", { to: "a@example.com" }));
-  const { gmail, calendar } = readJson("openclaw.plugin.json").configSchema.properties.services.properties;
-  assert.deepEqual(gmail.properties.confirmSend, { type: "boolean", default: true });
-  assert.deepEqual(calendar.properties.confirmWrites, { type: "boolean", default: true });
-});
-
-test("an attachment never replaces an existing file", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "attachments-"));
-  writeFileSync(join(dir, "invoice.pdf"), "mine");
-  const saved = await saveAttachment(dir, "invoice.pdf", Buffer.from("from the email"));
-  assert.equal(readFileSync(join(dir, "invoice.pdf"), "utf8"), "mine");
-  assert.equal(saved, join(dir, "invoice (1).pdf"));
-  assert.equal(readFileSync(saved, "utf8"), "from the email");
-});
-
-test("the name of an attachment cannot lead out of the downloads folder", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "attachments-"));
-  for (const name of ["../../evil.sh", "..\\..\\evil.sh", "/etc/evil.sh"]) await saveAttachment(dir, name, Buffer.from("x"));
-  assert.deepEqual(readdirSync(dir).sort(), ["evil (1).sh", "evil (2).sh", "evil.sh"]);
-});
-
-test("reading an email lists its attachments with their IDs", async () => {
-  const part = { filename: "invoice.pdf", mimeType: "application/pdf", body: { attachmentId: "att-1", size: 42 } };
-  const google = {
-    request: async () => ({
-      data: { id: "m1", payload: { headers: [], parts: [{ mimeType: "text/plain", body: {} }, { parts: [part] }] } },
-      headers: {},
-      status: 200,
-    }),
+test("loading the plugin does not contact Google", async () => {
+  let asked = 0;
+  globalThis.fetch = async () => {
+    asked++;
+    throw new TypeError("fetch failed");
   };
-  const { attachments } = await createGmailClient(google).getMessage("m1");
-  assert.deepEqual(attachments, [
-    { attachmentId: "att-1", filename: "invoice.pdf", mimeType: "application/pdf", sizeBytes: 42 },
-  ]);
-});
-
-test("the manifest declares exactly the tools the plugin registers", () => {
-  // OpenClaw rejects tools that the manifest does not declare (#4).
-  assert.deepEqual(load().tools.map((tool) => tool.name).sort(), readJson("openclaw.plugin.json").contracts.tools.sort());
-});
-
-test("the manifest and the package have the same version", () => {
-  assert.equal(readJson("openclaw.plugin.json").version, readJson("package.json").version);
-});
-
-test("the published package contains the compiled entry", () => {
-  // OpenClaw does not run TypeScript from an installed package (#9).
-  // The shape of this listing depends on the npm version, so only look for the path.
-  const listing = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], { encoding: "utf8" });
-  assert.match(listing, /"dist\/src\/index\.js"/);
+  load();
+  await nextTurn();
+  assert.equal(asked, 0);
 });

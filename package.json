@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/server",
+    "packages/openclaw"
   ],
   "scripts": {
     "build": "npm run build --workspaces",

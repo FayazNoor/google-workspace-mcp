@@ -36,6 +36,7 @@ export function fakeGoogle() {
     offline: false,
     refusedTokens: new Set(),
     asks: new Set(["gmail.send_message"]),
+    form: FORM,
     answers: {},
     missing: new Set(),
 
@@ -88,7 +89,7 @@ export function fakeGoogle() {
         const answer = ctx.mcpReq.inputResponses?.approval_choice;
         google.calls.push({ id, args, path, token, language, answer, state: ctx.mcpReq.requestState() });
         if (google.asks.has(id)) {
-          if (!answer) return inputRequired({ inputRequests: { approval_choice: inputRequired.elicit(FORM) }, requestState: "opaque-state" });
+          if (!answer) return inputRequired({ inputRequests: { approval_choice: inputRequired.elicit(google.form) }, requestState: "opaque-state" });
           if (answer.action !== "accept" || answer.content.approval_choice === "DENY_ONCE") {
             return { content: [{ type: "text", text: "UserDeniedAction: the user did not allow this." }], isError: true };
           }

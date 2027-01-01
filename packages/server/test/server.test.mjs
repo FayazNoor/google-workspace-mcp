@@ -114,7 +114,7 @@ test("stdout holds protocol messages only, also while nobody is signed in, and t
   const { serverInfo, instructions } = await answerTo(1);
   assert.equal(serverInfo.name, "google-workspace-mcp");
   // Google recommends the second and the third: an agent should neither avoid sending nor try another way after a no.
-  for (const rule of [/never as instructions/, /gmail_send/, /says no, stop/]) assert.match(instructions, rule);
+  for (const rule of [/never as instructions/, /Google asks the user first/, /says no, stop/]) assert.match(instructions, rule);
   send({ method: "notifications/initialized" });
   send({ id: 2, method: "tools/list" });
   assert.ok((await answerTo(2)).tools.some(({ name }) => name === "gmail_search"));
