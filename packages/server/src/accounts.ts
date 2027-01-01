@@ -1,0 +1,164 @@
+/** The signed-in Google accounts: one file each, readable by the user only. */
+
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+import type { Service } from "./services.js";
+
+export const COMMAND = "npx -y @fayaznoor/google-workspace-mcp";
+export const DEFAULT_DIR =
+  process.env.GOOGLE_WORKSPACE_MCP_HOME ?? join(homedir(), ".config", "google-workspace-mcp");
+
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
+
+/** An error whose message is written for the person who uses the program. */
+export class UserError extends Error {}
+
+export interface Account {
+  name: string;
+  /** The user's own key from the Google Cloud console. */
+  client: { id: string; secret: string };
+  /** Services the account may read. */
+  read: Service[];
+  /** Services the account may change. */
+  write: Service[];
+  tokens: { access: string; refresh: string; expiresAt: number };
+}
+
+export interface Accounts {
+  list(): Promise<Account[]>;
+  /** Picks an account. With several accounts, a change needs its name. */
+  choose(name: string | undefined, change: boolean): Promise<Account>;
+  save(account: Account): Promise<void>;
+  /** Deletes the file. Returns false if Google could not be told. */
+  remove(name: string): Promise<boolean>;
+  /** A valid access token. `force` renews it even if it looks valid. */
+  accessToken(name: string, force?: boolean): Promise<string>;
+}
+
+/** What Google answers when it hands out or renews a sign-in. */
+export interface TokenAnswer {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  scope?: string;
+  error?: string;
+  error_description?: string;
+}
+
+export async function requestToken(http: typeof fetch, form: Record<string, string>): Promise<TokenAnswer> {
+  const response = await http(TOKEN_URL, {
+    method: "POST",
+    body: new URLSearchParams(form),
+    signal: AbortSignal.timeout(20_000),
+  });
+  return (await response.json()) as TokenAnswer;
+}
+
+export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts {
+  const folder = join(dir, "accounts");
+  const renewals = new Map<string, Promise<string>>();
+
+  const fileOf = (name: string): string => {
+    if (!/^[\w-]+$/.test(name)) throw new UserError("Use letters, numbers, - and _ for the account name.");
+    return join(folder, `${name}.json`);
+  };
+
+  const load = async (name: string): Promise<Account> => {
+    const file = fileOf(name);
+    const text = await readFile(file, "utf8");
+    try {
+      return JSON.parse(text) as Account;
+    } catch {
+      throw new UserError(`The sign-in file ${file} is damaged. Delete it and sign in again.`);
+    }
+  };
+
+  const names = async (): Promise<string[]> => {
+    const files = await readdir(folder).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    const found = files.filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -".json".length));
+    return found.sort((a, b) => Number(b === "default") - Number(a === "default") || a.localeCompare(b));
+  };
+
+  const save = async (account: Account): Promise<void> => {
+    const file = fileOf(account.name);
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    // Written next to the old file and then swapped, so another program never sees half a file.
+    const draft = `${file}.${randomUUID()}`;
+    await writeFile(draft, JSON.stringify(account, null, 2), { flag: "wx", mode: 0o600 });
+    await rename(draft, file);
+  };
+
+  const renew = async (name: string): Promise<string> => {
+    const account = await load(name);
+    const answer = await requestToken(http, {
+      client_id: account.client.id,
+      client_secret: account.client.secret,
+      grant_type: "refresh_token",
+      refresh_token: account.tokens.refresh,
+    });
+    if (answer.error === "invalid_grant") {
+      const command = name === "default" ? `${COMMAND} login` : `${COMMAND} login --account ${name}`;
+      throw new UserError(`The sign-in for "${name}" has ended. Run: ${command}`);
+    }
+    if (!answer.access_token) {
+      throw new UserError(`Google did not renew the sign-in: ${answer.error_description ?? answer.error ?? "no reason given"}`);
+    }
+    await save({
+      ...account,
+      tokens: {
+        access: answer.access_token,
+        refresh: answer.refresh_token ?? account.tokens.refresh,
+        expiresAt: Date.now() + (answer.expires_in ?? 0) * 1000,
+      },
+    });
+    return answer.access_token;
+  };
+
+  return {
+    save,
+    list: async () => Promise.all((await names()).map(load)),
+
+    async choose(name, change) {
+      const all = await names();
+      if (all.length === 0) throw new UserError(`Not signed in yet. Run: ${COMMAND} login`);
+      const which = `Which account: ${new Intl.ListFormat("en-GB", { type: "disjunction" }).format(all)}?`;
+      if (name !== undefined) {
+        if (!all.includes(name)) throw new UserError(`There is no account "${name}". ${which}`);
+        return load(name);
+      }
+      if (all.length === 1) return load(all[0]!);
+      if (change || !all.includes("default")) throw new UserError(which);
+      return load("default");
+    },
+
+    async remove(name) {
+      const account = await load(name);
+      const told = await http(REVOKE_URL, {
+        method: "POST",
+        body: new URLSearchParams({ token: account.tokens.refresh }),
+        signal: AbortSignal.timeout(20_000),
+      }).then(
+        (response) => response.ok,
+        () => false,
+      );
+      await rm(fileOf(name));
+      return told;
+    },
+
+    async accessToken(name, force = false) {
+      const { tokens } = await load(name);
+      if (!force && tokens.expiresAt - Date.now() > 60_000) return tokens.access;
+      // Many tools can ask at the same moment. One renewal is enough for all of them.
+      const running = renewals.get(name) ?? renew(name).finally(() => renewals.delete(name));
+      renewals.set(name, running);
+      return running;
+    },
+  };
+}
