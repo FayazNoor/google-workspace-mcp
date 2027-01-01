@@ -90,8 +90,8 @@ jobs:
           curl -fsSLo tool.tar.gz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.67/mcp-publisher_linux_amd64.tar.gz
           echo "0ea14738603d1994eab5652888c788f6306a1907ea41b350ae49eaf0d07dfc16  tool.tar.gz" | sha256sum --check
           tar xzf tool.tar.gz mcp-publisher
-          # The registry looks at npm, and a new version needs some minutes there.
-          until [ -n "$(npm view "$PROGRAM" version)" ]; do sleep 10; done
+          # npm names a new version some minutes before everybody can download it.
+          until npm pack "$PROGRAM" --silent; do sleep 10; done
           ./mcp-publisher login github-oidc
           ./mcp-publisher publish program/server.json
 
@@ -105,5 +105,4 @@ jobs:
     uses: openclaw/clawhub/.github/workflows/package-publish.yml@833bc0d9e57dbde6d176a307f9048161b622c75d # v0.28.3
     with:
       dry_run: false
-      owner: fayaznoor
       package_artifact_name: plugin
