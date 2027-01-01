@@ -10,7 +10,7 @@ import { fakeGoogle, FORM, FUNCTIONS } from "./fake-google.mjs";
 
 const SEND = { service: "gmail", name: "send_message" };
 const SEARCH = { service: "gmail", name: "search_threads" };
-const ALLOW = { inputResponses: { approval: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } } };
+const ALLOW = { inputResponses: { approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } } };
 const text = (outcome) => outcome.result.content.map((part) => part.text).join("");
 
 async function setUp(t, names = ["default"]) {
@@ -48,11 +48,17 @@ test("Google's form comes back unchanged", async (t) => {
   const outcome = await call(SEND, { to: ["sara@example.com"] });
   assert.equal(outcome.kind, "form");
   assert.equal(outcome.form.requestState, "opaque-state");
-  assert.deepEqual(Object.keys(outcome.form.inputRequests), ["approval"]);
-  const { method, params } = outcome.form.inputRequests.approval;
+  assert.deepEqual(Object.keys(outcome.form.inputRequests), ["approval_choice"]);
+  const { method, params } = outcome.form.inputRequests.approval_choice;
   assert.equal(method, "elicitation/create");
   assert.equal(params.message, FORM.message);
   assert.deepEqual(params.requestedSchema, FORM.requestedSchema);
+});
+
+test("Google's question comes in the user's language", async (t) => {
+  const { google, call } = await setUp(t);
+  await call({ service: "gmail", name: "send_message" }, {});
+  assert.equal(google.calls[0].language, Intl.DateTimeFormat().resolvedOptions().locale);
 });
 
 test("the user's answer goes back with Google's own state", async (t) => {

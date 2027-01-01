@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import { openAccounts, UserError } from "../dist/accounts.js";
 import { openWorkspace } from "../dist/workspace.js";
+import { TABLE } from "./everyday-calls.mjs";
 import { fakeGoogle } from "./fake-google.mjs";
 
 const SERVICES = ["gmail", "calendar", "drive", "docs", "sheets", "slides", "tasks", "people"];
@@ -64,65 +65,6 @@ test("before the first sign-in the tools are there and say how to sign in", asyn
   await assert.rejects(call("gmail_search", { query: "x" }), says(`Not signed in yet. Run: ${LOGIN}`));
 });
 
-const TABLE = [
-  ["gmail_search", { query: "is:unread" }, "gmail.search_threads", { query: "is:unread", pageSize: 10 }],
-  ["gmail_read", { thread_id: "t1" }, "gmail.get_thread", { threadId: "t1", messageFormat: "PLAIN_TEXT" }],
-  [
-    "gmail_draft",
-    { to: ["a@x.com"], subject: "Hi", body: "Text", cc: ["b@x.com"], reply_to: "m1" },
-    "gmail.create_draft",
-    { to: ["a@x.com"], subject: "Hi", body: "Text", cc: ["b@x.com"], replyToMessageId: "m1" },
-  ],
-  [
-    "calendar_events",
-    { from: "2027-01-04T00:00:00", to: "2027-01-05T00:00:00", text: "sync", limit: 5 },
-    "calendar.list_events",
-    { startTime: "2027-01-04T00:00:00", endTime: "2027-01-05T00:00:00", fullText: "sync", pageSize: 5, orderBy: "startTime" },
-  ],
-  [
-    "calendar_find_time",
-    { with: ["a@x.com"], from: "2027-01-04T09:00:00", to: "2027-01-04T17:00:00" },
-    "calendar.suggest_time",
-    { attendeeEmails: ["a@x.com"], startTime: "2027-01-04T09:00:00", endTime: "2027-01-04T17:00:00", durationMinutes: 30 },
-  ],
-  [
-    "calendar_create",
-    { title: "Sync", start: "2027-01-04T10:00:00", end: "2027-01-04T11:00:00", guests: ["a@x.com"], place: "Room 1", notes: "N" },
-    "calendar.create_event",
-    { summary: "Sync", startTime: "2027-01-04T10:00:00", endTime: "2027-01-04T11:00:00", attendeeEmails: ["a@x.com"], location: "Room 1", description: "N" },
-  ],
-  [
-    "calendar_update",
-    { event_id: "e1", title: "New", add_guests: ["a@x.com"], remove_guests: ["b@x.com"] },
-    "calendar.update_event",
-    { eventId: "e1", summary: "New", addedAttendeeEmails: ["a@x.com"], removedAttendeeEmails: ["b@x.com"] },
-  ],
-  ["drive_search", { words: "Sara's plan \\ 2027" }, "drive.search_files", { query: "fullText contains 'Sara\\'s plan \\\\ 2027'", pageSize: 10 }],
-  ["drive_read", { file_id: "f1" }, "drive.read_file_content", { fileId: "f1" }],
-  [
-    "drive_create",
-    { title: "Notes", text: "Hello", folder_id: "d1" },
-    "drive.create_file",
-    { title: "Notes", textContent: "Hello", contentMimeType: "text/plain", parentId: "d1" },
-  ],
-  ["sheets_read", { file_id: "s1", range: "A1:B2" }, "sheets.get_values", { spreadsheetId: "s1", range: "A1:B2" }],
-  [
-    "sheets_write",
-    { file_id: "s1", range: "A1", rows: [["a", 1, true]] },
-    "sheets.update_values",
-    { spreadsheetId: "s1", range: "A1", values: [["a", 1, true]] },
-  ],
-  ["tasks_list", {}, "tasks.list_tasks", {}],
-  ["tasks_list", { list_id: "l1" }, "tasks.list_tasks", { filter: { taskListId: "l1" } }],
-  [
-    "tasks_add",
-    { title: "Call Sara", notes: "N", date: "2027-01-04", list_id: "l1" },
-    "tasks.create_task",
-    { title: "Call Sara", description: "N", scheduledDate: "2027-01-04", taskListId: "l1" },
-  ],
-  ["contacts_search", { query: "Sara", limit: 3 }, "people.search_contacts", { query: "Sara", maxResults: 3 }],
-];
-
 test("every everyday tool calls the right function with the right arguments", async (t) => {
   const { google, call } = await setUp(t);
   for (const [tool, input, id, args] of TABLE) {
@@ -139,7 +81,7 @@ test("gmail_send hands on Google's form, and the answer sends the email", async 
   const email = { to: ["sara@example.com"], subject: "Hi", body: "Text" };
   const { kind, form } = await call("gmail_send", email);
   assert.equal(kind, "form");
-  const inputResponses = { approval: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } };
+  const inputResponses = { approval_choice: { action: "accept", content: { approval_choice: "ALLOW_ONCE" } } };
   const sent = await call("gmail_send", email, { answer: { inputResponses, requestState: form.requestState } });
   assert.equal(text(sent), '{"did":"gmail.send_message"}');
   assert.deepEqual(google.calls[1].args, email);

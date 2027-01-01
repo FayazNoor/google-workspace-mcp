@@ -9,14 +9,15 @@ const SERVICE_OF = { ...Object.fromEntries(Object.keys(FUNCTIONS).map((name) => 
 
 /** The form that Google sends before an email goes out. */
 export const FORM = {
-  message: "Send this email to sara@example.com?",
+  message: "**Invoice** \nTo: sara@example.com \nI will bring the signed copy.",
   requestedSchema: {
     type: "object",
     properties: {
       approval_choice: {
         type: "string",
-        enum: ["ALLOW_ONCE", "ALLOW_TOOL_ALWAYS", "DENY_ONCE"],
-        enumNames: ["Allow once", "Always allow this tool", "Don't allow"],
+        title: "Allow google-workspace-mcp to use send_message for this recipient?",
+        enum: ["ALLOW_ONCE", "ALLOW_AUDIENCE_ALWAYS", "ALLOW_TOOL_ALWAYS", "DENY_ONCE"],
+        enumNames: ["Allow once", "Always allow for this recipient", "Always allow this tool", "Don't allow"],
       },
     },
     required: ["approval_choice"],
@@ -67,10 +68,11 @@ export function fakeGoogle() {
     if (method === "tools/call" && (!token || google.refusedTokens.has(token))) {
       return new Response("Unauthorized", { status: 401, headers: { "www-authenticate": 'Bearer error="invalid_token"' } });
     }
-    return createMcpHandler(() => serverFor(service, path, token)).fetch(request);
+    const language = request.headers.get("accept-language");
+    return createMcpHandler(() => serverFor(service, path, token, language)).fetch(request);
   }
 
-  function serverFor(service, path, token) {
+  function serverFor(service, path, token, language) {
     const server = new McpServer({ name: `fake-${service}`, version: "1" });
     for (const [name, kind] of Object.entries(FUNCTIONS[service])) {
       const id = `${service}.${name}`;
@@ -83,10 +85,10 @@ export function fakeGoogle() {
         openWorldHint: /send/.test(name),
       };
       server.registerTool(name, { description: `Does ${name}.`, inputSchema: z.looseObject({}), annotations }, async (args, ctx) => {
-        const answer = ctx.mcpReq.inputResponses?.approval;
-        google.calls.push({ id, args, path, token, answer, state: ctx.mcpReq.requestState() });
+        const answer = ctx.mcpReq.inputResponses?.approval_choice;
+        google.calls.push({ id, args, path, token, language, answer, state: ctx.mcpReq.requestState() });
         if (google.asks.has(id)) {
-          if (!answer) return inputRequired({ inputRequests: { approval: inputRequired.elicit(FORM) }, requestState: "opaque-state" });
+          if (!answer) return inputRequired({ inputRequests: { approval_choice: inputRequired.elicit(FORM) }, requestState: "opaque-state" });
           if (answer.action !== "accept" || answer.content.approval_choice === "DENY_ONCE") {
             return { content: [{ type: "text", text: "UserDeniedAction: the user did not allow this." }], isError: true };
           }

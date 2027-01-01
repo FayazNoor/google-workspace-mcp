@@ -92,6 +92,8 @@ export function openGoogle(accounts: Accounts, http: typeof fetch = fetch): Goog
       const send = async (renew: boolean): Promise<Response> => {
         const headers = new Headers(init?.headers);
         headers.set("authorization", `Bearer ${await accounts.accessToken(account, renew)}`);
+        // Google words its question to the user in this language.
+        headers.set("accept-language", Intl.DateTimeFormat().resolvedOptions().locale);
         return http(input, { ...init, headers });
       };
       const response = await send(false);

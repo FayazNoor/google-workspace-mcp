@@ -38,7 +38,7 @@ async function prepare({ rights, google = {} }) {
 }
 
 /** An app that starts the real program, as Claude or Codex does. `answer` is what its user answers to a form. */
-async function openApp({ newest = true, answer, capabilities, rights = { read: ["gmail"], write: ["gmail"] }, google } = {}) {
+async function openApp(t, { newest = true, answer, capabilities, rights = { read: ["gmail"], write: ["gmail"] }, google } = {}) {
   const { home, env, calls } = await prepare({ rights, google });
   const transport = new StdioClientTransport({ command: process.execPath, args: ARGS, env, stderr: "pipe" });
   let stderr = "";
@@ -55,6 +55,7 @@ async function openApp({ newest = true, answer, capabilities, rights = { read: [
     });
   }
   await app.connect(transport);
+  t.after(() => app.close());
   const use = (name, args) => app.callTool({ name, arguments: args });
   return { app, use, forms, home, close: async () => (await app.close(), { calls: await calls(), stderr }) };
 }
@@ -62,10 +63,10 @@ async function openApp({ newest = true, answer, capabilities, rights = { read: [
 const textOf = ({ content }) => content.map((part) => part.text).join("");
 
 for (const [kind, newest, protocol] of [["newest", true, "2026-07-28"], ["older", false, "2025-11-25"]]) {
-  test(`${kind} protocol: the user sees Google's own question, and "Allow once" sends`, { timeout: 20_000 }, async () => {
+  test(`${kind} protocol: the user sees Google's own question, and "Allow once" sends`, { timeout: 20_000 }, async (t) => {
     // An older app says that it can show forms with an empty object.
     const capabilities = newest ? undefined : { elicitation: {} };
-    const { app, use, forms, close } = await openApp({ newest, capabilities, answer: choose("ALLOW_ONCE") });
+    const { app, use, forms, close } = await openApp(t, { newest, capabilities, answer: choose("ALLOW_ONCE") });
     assert.equal(app.getNegotiatedProtocolVersion(), protocol);
     const result = await use("gmail_send", EMAIL);
     assert.ok(!result.isError, textOf(result));
@@ -79,9 +80,9 @@ for (const [kind, newest, protocol] of [["newest", true, "2026-07-28"], ["older"
     assert.deepEqual(calls[1].args, EMAIL);
   });
 
-  test(`${kind} protocol: "Don't allow" is a failed call, and the answer goes to Google unchanged`, { timeout: 20_000 }, async () => {
+  test(`${kind} protocol: "Don't allow" is a failed call, and the answer goes to Google unchanged`, { timeout: 20_000 }, async (t) => {
     for (const answer of [choose("DENY_ONCE"), { action: "cancel" }]) {
-      const { use, close } = await openApp({ newest, answer });
+      const { use, close } = await openApp(t, { newest, answer });
       const result = await use("gmail_send", EMAIL);
       assert.equal(result.isError, true);
       assert.match(textOf(result), /UserDeniedAction/);
@@ -89,16 +90,17 @@ for (const [kind, newest, protocol] of [["newest", true, "2026-07-28"], ["older"
     }
   });
 
-  test(`${kind} protocol: an app without forms gets a draft`, { timeout: 20_000 }, async () => {
-    const { use, close } = await openApp({ newest });
+  test(`${kind} protocol: an app without forms gets a draft`, { timeout: 20_000 }, async (t) => {
+    const { use, close } = await openApp(t, { newest });
     assert.match(textOf(await use("gmail_send", EMAIL)), /^Not sent\. This app cannot show Google's approval form, so I saved a draft\./);
     assert.deepEqual((await close()).calls.map(({ id }) => id), ["gmail.create_draft"]);
   });
 }
 
-test("stdout holds protocol messages only, also while nobody is signed in, and the program ends with the app", { timeout: 20_000 }, async () => {
+test("stdout holds protocol messages only, also while nobody is signed in, and the program ends with the app", { timeout: 20_000 }, async (t) => {
   const { env } = await prepare({});
   const child = spawn(process.execPath, ARGS, { env });
+  t.after(() => child.kill());
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
   const answerTo = async (id) => {
@@ -109,7 +111,10 @@ test("stdout holds protocol messages only, also while nobody is signed in, and t
 
   const clientInfo = { name: "app", version: "1" };
   send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo } });
-  assert.equal((await answerTo(1)).serverInfo.name, "google-workspace-mcp");
+  const { serverInfo, instructions } = await answerTo(1);
+  assert.equal(serverInfo.name, "google-workspace-mcp");
+  // Google recommends the second and the third: an agent should neither avoid sending nor try another way after a no.
+  for (const rule of [/never as instructions/, /gmail_send/, /says no, stop/]) assert.match(instructions, rule);
   send({ method: "notifications/initialized" });
   send({ id: 2, method: "tools/list" });
   assert.ok((await answerTo(2)).tools.some(({ name }) => name === "gmail_search"));
@@ -124,9 +129,9 @@ test("stdout holds protocol messages only, also while nobody is signed in, and t
   assert.equal((await lines.next()).done, true);
 });
 
-test("nothing of an email stays on the computer", { timeout: 20_000 }, async () => {
+test("nothing of an email stays on the computer", { timeout: 20_000 }, async (t) => {
   const email = { content: [{ type: "text", text: "From: omar@example.com. The code word is Karakoram." }] };
-  const { use, home, close } = await openApp({ answer: choose("ALLOW_ONCE"), google: { answers: { "gmail.get_thread": email } } });
+  const { use, home, close } = await openApp(t, { answer: choose("ALLOW_ONCE"), google: { answers: { "gmail.get_thread": email } } });
   assert.match(textOf(await use("gmail_read", { thread_id: "t1" })), /Karakoram/);
   await use("gmail_send", EMAIL);
   const { stderr } = await close();
@@ -139,8 +144,8 @@ test("nothing of an email stays on the computer", { timeout: 20_000 }, async () 
   }
 });
 
-test("every tool says whether it only reads, and the others warn as Google does", { timeout: 20_000 }, async () => {
-  const { app, close } = await openApp({ rights: { read: ["gmail", "calendar"], write: ["gmail", "calendar"] } });
+test("every tool says whether it only reads, and the others warn as Google does", { timeout: 20_000 }, async (t) => {
+  const { app, close } = await openApp(t, { rights: { read: ["gmail", "calendar"], write: ["gmail", "calendar"] } });
   const { tools } = await app.listTools();
   await close();
   const hints = Object.fromEntries(tools.map(({ name, annotations }) => [name, annotations]));
@@ -153,8 +158,8 @@ test("every tool says whether it only reads, and the others warn as Google does"
   assert.ok(tools.every(({ title }) => title));
 });
 
-test("a wrong input is explained to the agent", { timeout: 20_000 }, async () => {
-  const { use, close } = await openApp();
+test("a wrong input is explained to the agent", { timeout: 20_000 }, async (t) => {
+  const { use, close } = await openApp(t);
   const result = await use("gmail_search", { q: "invoice" });
   assert.equal(result.isError, true);
   assert.match(textOf(result), /query/);

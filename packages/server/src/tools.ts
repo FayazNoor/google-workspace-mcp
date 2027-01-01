@@ -27,6 +27,8 @@ const text = (description?: string) => ({ type: "string", ...(description && { d
 const texts = (description: string) => ({ type: "array", items: { type: "string" }, description });
 const limit = (usual: number) => ({ type: "integer", minimum: 1, maximum: 50, default: usual });
 const TIME = "Local time without offset, e.g. 2027-01-04T10:00:00";
+const ZONE = text("Only if the user names one, e.g. America/New_York");
+const people = (emails?: unknown) => (emails as string[] | undefined)?.map((email) => ({ email }));
 
 /** Every tool that works with an account takes its name. */
 export function inputSchema(properties: Properties, required: string[] = []): Tool["inputSchema"] {
@@ -96,12 +98,13 @@ export const EVERYDAY: EverydayTool[] = [
     name: "calendar_events",
     title: "List events",
     description: "List calendar events, by default of the next 7 days. Can search for words, guests and places.",
-    inputSchema: inputSchema({ from: text(TIME), to: text(TIME), text: text("Words to find"), limit: limit(20) }),
+    inputSchema: inputSchema({ from: text(TIME), to: text(TIME), time_zone: ZONE, text: text("Words to find"), limit: limit(20) }),
     writes: false,
     id: "calendar.list_events",
-    args: ({ from, to, text, limit = 20 }) => ({
+    args: ({ from, to, time_zone, text, limit = 20 }) => ({
       startTime: from,
       endTime: to,
+      timeZone: time_zone,
       fullText: text,
       pageSize: limit,
       orderBy: "startTime",
@@ -112,15 +115,16 @@ export const EVERYDAY: EverydayTool[] = [
     title: "Find a free time",
     description: "Find times when all these people are free.",
     inputSchema: inputSchema(
-      { with: texts("Email addresses"), from: text(TIME), to: text(TIME), minutes: { type: "integer", default: 30 } },
+      { with: texts("Email addresses"), from: text(TIME), to: text(TIME), time_zone: ZONE, minutes: { type: "integer", default: 30 } },
       ["with", "from", "to"],
     ),
     writes: false,
     id: "calendar.suggest_time",
-    args: ({ with: people, from, to, minutes = 30 }) => ({
-      attendeeEmails: people,
+    args: ({ with: emails, from, to, time_zone, minutes = 30 }) => ({
+      attendeeEmails: emails,
       startTime: from,
       endTime: to,
+      timeZone: time_zone,
       durationMinutes: minutes,
     }),
   },
@@ -133,6 +137,7 @@ export const EVERYDAY: EverydayTool[] = [
         title: text(),
         start: text(TIME),
         end: text(TIME),
+        time_zone: ZONE,
         guests: texts("Email addresses"),
         place: text(),
         notes: text(),
@@ -142,11 +147,12 @@ export const EVERYDAY: EverydayTool[] = [
     ),
     writes: true,
     id: "calendar.create_event",
-    args: ({ title, start, end, guests, place, notes, all_day }) => ({
+    args: ({ title, start, end, time_zone, guests, place, notes, all_day }) => ({
       summary: title,
       startTime: start,
       endTime: end,
-      attendeeEmails: guests,
+      timeZone: time_zone,
+      attendees: people(guests),
       location: place,
       description: notes,
       allDay: all_day,
@@ -162,6 +168,7 @@ export const EVERYDAY: EverydayTool[] = [
         title: text(),
         start: text(TIME),
         end: text(TIME),
+        time_zone: ZONE,
         add_guests: texts("Email addresses"),
         remove_guests: texts("Email addresses"),
         place: text(),
@@ -171,12 +178,13 @@ export const EVERYDAY: EverydayTool[] = [
     ),
     writes: true,
     id: "calendar.update_event",
-    args: ({ event_id, title, start, end, add_guests, remove_guests, place, notes }) => ({
+    args: ({ event_id, title, start, end, time_zone, add_guests, remove_guests, place, notes }) => ({
       eventId: event_id,
       summary: title,
       startTime: start,
       endTime: end,
-      addedAttendeeEmails: add_guests,
+      timeZone: time_zone,
+      addedAttendees: people(add_guests),
       removedAttendeeEmails: remove_guests,
       location: place,
       description: notes,
@@ -258,7 +266,14 @@ export const EVERYDAY: EverydayTool[] = [
     inputSchema: inputSchema({ title: text(), notes: text(), date: text("e.g. 2027-01-04"), list_id: text() }, ["title"]),
     writes: true,
     id: "tasks.create_task",
-    args: ({ title, notes, date, list_id }) => ({ title, description: notes, scheduledDate: date, taskListId: list_id }),
+    args: ({ title, notes, date, list_id }) => ({
+      title,
+      description: notes,
+      scheduledDate: date,
+      // Without a zone Google reads the date in UTC.
+      timeZone: date && Intl.DateTimeFormat().resolvedOptions().timeZone,
+      taskListId: list_id,
+    }),
   },
   {
     name: "contacts_search",
