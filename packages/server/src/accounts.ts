@@ -53,8 +53,6 @@ export interface Accounts {
   remove(name: string): Promise<boolean>;
   /** A valid access token. `force` renews it even if it looks valid. */
   accessToken(name: string, force?: boolean): Promise<string>;
-  /** The message for a sign-in that Google no longer accepts. */
-  ended(name: string): UserError;
 }
 
 /** What Google answers when it hands out or renews a sign-in. */
@@ -127,11 +125,6 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
 
   const save = async (account: Account): Promise<void> => writePrivate(fileOf(account.name), account);
 
-  const ended = (name: string): UserError => {
-    const command = name === "default" ? `${COMMAND} login` : `${COMMAND} login --account ${name}`;
-    return new UserError(`The sign-in for "${name}" has ended. Run: ${command}`);
-  };
-
   const renew = async (name: string): Promise<string> => {
     const account = await load(name);
     const answer = await requestToken(http, {
@@ -140,7 +133,9 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
       grant_type: "refresh_token",
       refresh_token: account.tokens.refresh,
     });
-    if (answer.error === "invalid_grant") throw ended(name);
+    if (answer.error === "invalid_grant") {
+      throw new UserError(`The sign-in for "${name}" has ended. Run: ${COMMAND} login${name === "default" ? "" : ` --account ${name}`}`);
+    }
     if (!answer.access_token) {
       throw new UserError(`Google did not renew the sign-in: ${answer.error_description ?? answer.error ?? "no reason given"}`);
     }
@@ -162,7 +157,6 @@ export function openAccounts(dir: string, http: typeof fetch = fetch): Accounts 
 
   return {
     save,
-    ended,
     find,
     list: async () => (await Promise.all((await names()).map(find))).filter((account) => account !== undefined),
 

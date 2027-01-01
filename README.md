@@ -55,6 +55,16 @@ Paste this into your agent. It does everything except the sign-in:
 
 > Set up Google Workspace for yourself. Read and follow https://raw.githubusercontent.com/FayazNoor/google-workspace-mcp/main/docs/agent-setup.md
 
+### A key from your company
+
+Some companies do not let you create a project at Google. Then an administrator makes one key for everybody, with [Google's guide](https://developers.google.com/workspace/guides/configure-mcp-servers#enable-mcp-services): switch on the MCP services and the APIs, then create a key of the type "Desktop app" with "Use this client for an AI-powered agent" selected. Each person signs in with this file:
+
+```bash
+npx -y @fayaznoor/google-workspace-mcp login --key client_secret.json
+```
+
+They all share Google's limit of 5,000 requests a day for each service.
+
 ## Tools
 
 | | Reading | Changing, only after `--write` |
