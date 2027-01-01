@@ -1,0 +1,48 @@
+{
+  "name": "@fayaznoor/google-workspace-mcp",
+  "version": "1.0.0",
+  "description": "Google Workspace for AI agents: Gmail, Calendar, Drive, Docs, Sheets, Slides, Chat, Tasks and Contacts through Google's own MCP servers, with a short tool list and several accounts.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "author": "Fayaz Noor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FayazNoor/openclaw-google-workspace.git",
+    "directory": "packages/server"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "google-workspace",
+    "gmail",
+    "google-calendar",
+    "google-drive",
+    "google-sheets",
+    "ai-agents"
+  ],
+  "bin": {
+    "google-workspace-mcp": "dist/cli.js"
+  },
+  "exports": "./dist/workspace.js",
+  "types": "./dist/workspace.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  }
+}

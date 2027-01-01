@@ -1,0 +1,64 @@
+{
+  "name": "@fayaznoor/openclaw-google-workspace",
+  "version": "0.4.0",
+  "description": "All-in-one Google Workspace plugin for OpenClaw with shared OAuth. Supports Gmail, Calendar, Drive, Contacts, Tasks, and Sheets as toggleable services.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "author": "Fayaz Noor",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FayazNoor/openclaw-google-workspace.git",
+    "directory": "packages/openclaw"
+  },
+  "keywords": [
+    "openclaw",
+    "openclaw-plugin",
+    "google",
+    "workspace",
+    "gmail",
+    "calendar",
+    "drive",
+    "contacts",
+    "tasks",
+    "sheets"
+  ],
+  "openclaw": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "compat": {
+      "pluginApi": ">=2026.4.1"
+    },
+    "build": {
+      "openclawVersion": "2026.12.26"
+    }
+  },
+  "files": [
+    "src",
+    "dist",
+    "skills",
+    "docs",
+    "examples",
+    "openclaw.plugin.json",
+    "README.md"
+  ],
+  "peerDependencies": {
+    "openclaw": "*"
+  },
+  "dependencies": {
+    "googleapis": "^171.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "npm run build && node --test",
+    "prepublishOnly": "npm run build"
+  }
+}
